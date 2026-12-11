@@ -15,6 +15,8 @@ export class ScanManager {
   constructor(
     private store: Store,
     private root = defaultScanRoot(),
+    /** 每次扫描成功后调用（用于把已消失的标记记为已清理） */
+    private onDone: () => void = () => {},
   ) {}
 
   get running(): RunningScan | null {
@@ -55,6 +57,7 @@ export class ScanManager {
         info.progress.currentPath = "正在建立索引…";
         writer.finish();
         this.store.finishSnapshot(info.snapshotId, "done", res);
+        this.onDone();
       }
     } catch (e) {
       writer.abort();

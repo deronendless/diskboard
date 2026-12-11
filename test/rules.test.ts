@@ -1,0 +1,253 @@
+import { describe, expect, test } from "bun:test";
+import { evaluate, globToRegExp, parseRules, parseSize, type RuleSource } from "../src/server/rules";
+import { checkTrashTarget } from "../src/server/cleaner";
+import type { DirRow, FileRow } from "../src/server/store";
+
+const HOME = "/Users/me";
+const NOW = Date.UTC(2026, 11, 1);
+const DAY = 86_400_000;
+const MB = 1e6;
+
+/** 用嵌套对象描述目录树：{ 名字: [大小, mtime 距今天数, 子目录] } */
+type Spec = { [name: string]: [number, number, Spec?] };
+
+function fakeSource(spec: Spec, files: Array<{ dir: string; name: string; size: number; ageDays: number; atimeDays?: number }> = []): RuleSource {
+  const rows = new Map<number, DirRow>();
+  const byPath = new Map<string, number>();
+  let nextId = 1;
+  const add = (parentId: number | null, name: string, size: number, age: number, path: string) => {
+    const id = nextId++;
+    rows.set(id, { id, parentId, name, size, apparent: size, files: 0, dirs: 0, mtime: NOW - age * DAY, denied: false, deniedCount: 0 });
+    byPath.set(path, id);
+    return id;
+  };
+  const walk = (parentId: number, parentPath: string, s: Spec) => {
+    for (const [name, [size, age, kids]] of Object.entries(s)) {
+      const path = `${parentPath === "/" ? "" : parentPath}/${name}`;
+      const id = add(parentId, name, size, age, path);
+      if (kids) walk(id, path, kids);
+    }
+  };
+  const rootId = add(null, "/", 0, 0, "/");
+  walk(rootId, "/", spec);
+  rows.get(rootId)!.size = [...rows.values()].filter((r) => r.parentId === rootId).reduce((s, r) => s + r.size, 0);
+  const fileRows: FileRow[] = files.map((f) => ({
+    dirId: byPath.get(f.dir)!,
+    name: f.name,
+    size: f.size,
+    apparent: f.size,
+    mtime: NOW - f.ageDays * DAY,
+    atime: NOW - (f.atimeDays ?? f.ageDays) * DAY,
+  }));
+  return {
+    meta: { rootId, displayRoot: "/" },
+    dir: (id) => rows.get(id) ?? null,
+    children: (id) => [...rows.values()].filter((r) => r.parentId === id).sort((a, b) => b.size - a.size),
+    child: (pid, name) => [...rows.values()].find((r) => r.parentId === pid && r.name === name) ?? null,
+    dirsNamed: (name) => [...rows.values()].filter((r) => r.name === name),
+    filesAtLeast: (min) => fileRows.filter((f) => f.size >= min),
+  };
+}
+
+const ctx = { home: HOME, now: NOW, uid: 501, stat: () => ({ uid: 501 }) };
+
+const tree: Spec = {
+  Users: [900 * MB, 0, {
+    me: [900 * MB, 0, {
+      Library: [300 * MB, 0, {
+        Caches: [120 * MB, 0, {
+          Homebrew: [50 * MB, 0],
+          "com.foo": [60 * MB, 0],
+          tiny: [1 * MB, 0],
+        }],
+        "Application Support": [150 * MB, 0, {
+          "Docker-upgrade-backup-01": [100 * MB, 10],
+          Claude: [50 * MB, 0],
+        }],
+      }],
+      Projects: [500 * MB, 0, {
+        old: [200 * MB, 90, { node_modules: [190 * MB, 90, { pkg: [100 * MB, 90, { node_modules: [50 * MB, 90] }] }] }],
+        fresh: [200 * MB, 1, { node_modules: [190 * MB, 1] }],
+      }],
+      ".claude": [80 * MB, 0],
+      Downloads: [20 * MB, 0],
+    }],
+  }],
+};
+
+const rulesYaml = `
+rules:
+  - id: ai
+    name: AI
+    category: dev
+    risk: danger
+    paths: [~/.claude, ~/Library/Application Support/Claude]
+  - id: brew
+    name: Homebrew
+    category: cache
+    risk: safe
+    paths: [~/Library/Caches/Homebrew]
+    cleanup: command
+    command: brew cleanup
+  - id: caches
+    name: 缓存
+    category: cache
+    risk: safe
+    paths: [~/Library/Caches/*]
+    minSize: 10MB
+    cleanup: trash
+  - id: backup
+    name: 备份
+    category: apps
+    risk: caution
+    paths: [~/Library/Application Support/*-upgrade-backup-*]
+    cleanup: trash
+  - id: nm
+    name: node_modules
+    category: dev
+    risk: safe
+    paths: [~/**/node_modules]
+    exclude: [~/Library/**]
+    olderThanDays: 30
+    cleanup: trash
+  - id: installers
+    name: 安装包
+    category: docs
+    risk: safe
+    files: { under: [~/Downloads], ext: [.dmg], olderThanDays: 30 }
+    cleanup: trash
+  - id: class-docs
+    name: 文档
+    category: docs
+    risk: info
+    paths: [~/Downloads]
+`;
+
+describe("解析", () => {
+  test("大小单位按十进制", () => {
+    expect(parseSize("10MB")).toBe(10e6);
+    expect(parseSize("1.5GB")).toBe(1.5e9);
+    expect(parseSize(42)).toBe(42);
+    expect(() => parseSize("lots")).toThrow();
+  });
+
+  test("路径模式转正则", () => {
+    expect(globToRegExp("/a/*/c").test("/a/b/c")).toBe(true);
+    expect(globToRegExp("/a/*/c").test("/a/b/x/c")).toBe(false);
+    expect(globToRegExp("/a/**/c").test("/a/b/x/c")).toBe(true);
+    expect(globToRegExp("/a/**").test("/a")).toBe(true);
+    expect(globToRegExp("/a/**").test("/a/b/c")).toBe(true);
+    expect(globToRegExp("/a/**").test("/ab")).toBe(false);
+    expect(globToRegExp("/u/.*/**").test("/u/.cache/x")).toBe(true);
+    expect(globToRegExp("/u/.*/**").test("/u/Projects/x")).toBe(false);
+  });
+
+  test("用户规则覆盖或关闭内置规则；danger/info 不能带清理动作", () => {
+    const rules = parseRules(rulesYaml, `rules:\n  - { id: brew, disabled: true }\n  - { id: caches, name: 改名, category: cache, risk: danger, paths: [x], cleanup: trash }`);
+    expect(rules.find((r) => r.id === "brew")).toBeUndefined();
+    const caches = rules.find((r) => r.id === "caches")!;
+    expect(caches.name).toBe("改名");
+    expect(caches.cleanup).toBe("none");
+  });
+
+  test("无效规则报错", () => {
+    expect(() => parseRules(`rules:\n  - { id: x, name: x, category: nope, risk: safe, paths: [a] }`)).toThrow();
+    expect(() => parseRules(`rules:\n  - { id: x, name: x, category: dev, risk: safe }`)).toThrow();
+  });
+});
+
+describe("evaluate", () => {
+  const src = fakeSource(tree, [
+    { dir: "/Users/me/Downloads", name: "old.dmg", size: 5 * MB, ageDays: 60 },
+    { dir: "/Users/me/Downloads", name: "new.dmg", size: 5 * MB, ageDays: 2 },
+    { dir: "/Users/me/Downloads", name: "old.pdf", size: 5 * MB, ageDays: 60 },
+  ]);
+  const ev = evaluate(src, parseRules(rulesYaml), ctx);
+  const paths = (id: string) => ev.matches.filter((m) => m.ruleId === id).map((m) => m.path).sort();
+
+  test("先匹配的规则优先，同一路径不重复", () => {
+    expect(paths("brew")).toEqual(["/Users/me/Library/Caches/Homebrew"]);
+    expect(paths("caches")).toEqual(["/Users/me/Library/Caches/com.foo"]); // tiny 小于 10MB
+  });
+
+  test("通配符匹配名字的一部分", () => {
+    expect(paths("backup")).toEqual(["/Users/me/Library/Application Support/Docker-upgrade-backup-01"]);
+  });
+
+  test("危险规则也列出，但不能清理", () => {
+    expect(paths("ai")).toEqual(["/Users/me/.claude", "/Users/me/Library/Application Support/Claude"]);
+  });
+
+  test("** 匹配任意深度，不重复匹配嵌套的同名目录，按修改时间过滤", () => {
+    expect(paths("nm")).toEqual(["/Users/me/Projects/old/node_modules"]);
+  });
+
+  test("文件规则按扩展名和时间过滤", () => {
+    expect(paths("installers")).toEqual(["/Users/me/Downloads/old.dmg"]);
+  });
+
+  test("命令规则带上展开后的命令", () => {
+    expect(ev.matches.find((m) => m.ruleId === "brew")!.command).toBe("brew cleanup");
+  });
+
+  test("分类按最内层归属，未覆盖的计入其他", () => {
+    const cat = Object.fromEntries(ev.categories.map((c) => [c.id, c]));
+    // docs：~/Downloads 20MB（info 规则）
+    expect(cat.docs!.size).toBe(20 * MB);
+    // cache：Homebrew 50 + com.foo 60 + tiny 1（分类不受 minSize 影响）
+    expect(cat.cache!.size).toBe(111 * MB);
+    // dev：.claude 80 + Claude 50 + 两个 node_modules 190×2
+    expect(cat.dev!.size).toBe(510 * MB);
+    const total = ev.categories.reduce((s, c) => s + c.size, 0);
+    expect(total).toBe(900 * MB);
+    expect(cat.cache!.cleanable).toBe(110 * MB);
+  });
+
+  test("扫描后已经不存在的路径不列出；不属于当前用户的标为不可移走", () => {
+    const ev2 = evaluate(src, parseRules(rulesYaml), {
+      ...ctx,
+      stat: (p: string) => (p.endsWith("com.foo") ? null : { uid: p.includes("Docker") ? 0 : 501 }),
+    });
+    expect(ev2.matches.some((m) => m.path.endsWith("com.foo"))).toBe(false);
+    expect(ev2.matches.find((m) => m.ruleId === "backup")!.owned).toBe(false);
+  });
+});
+
+describe("checkTrashTarget", () => {
+  const rules = parseRules(rulesYaml);
+  const tctx = { home: HOME, uid: 501, dataDir: `${HOME}/Library/Application Support/diskboard`, rules };
+  const mine = (() => ({ uid: 501 })) as any;
+  const roots = (() => ({ uid: 0 })) as any;
+  const missing = (() => {
+    throw new Error("ENOENT");
+  }) as any;
+
+  test("允许移走普通的用户目录", () => {
+    expect(checkTrashTarget(`${HOME}/Library/Caches/com.foo`, tctx, mine)).toBeNull();
+  });
+
+  test("拒绝受保护目录、相对路径和不规范路径", () => {
+    expect(checkTrashTarget(HOME, tctx, mine)).toMatch(/受保护/);
+    expect(checkTrashTarget(`${HOME}/Library`, tctx, mine)).toMatch(/受保护/);
+    expect(checkTrashTarget("/", tctx, mine)).toMatch(/受保护/);
+    expect(checkTrashTarget("Library/Caches", tctx, mine)).toMatch(/绝对路径/);
+    expect(checkTrashTarget(`${HOME}/Library/Caches/../..`, tctx, mine)).toMatch(/不规范/);
+    expect(checkTrashTarget(`${HOME}/x/`, tctx, mine)).toMatch(/不规范/);
+  });
+
+  test("拒绝危险规则覆盖的路径及其子路径", () => {
+    expect(checkTrashTarget(`${HOME}/.claude`, tctx, mine)).toMatch(/危险/);
+    expect(checkTrashTarget(`${HOME}/.claude/projects`, tctx, mine)).toMatch(/危险/);
+  });
+
+  test("拒绝 diskboard 数据目录及其祖先", () => {
+    expect(checkTrashTarget(tctx.dataDir, tctx, mine)).toMatch(/数据目录/);
+    expect(checkTrashTarget(`${tctx.dataDir}/meta.db`, tctx, mine)).toMatch(/数据目录/);
+    expect(checkTrashTarget(`${HOME}/Library/Application Support`, tctx, mine)).toMatch(/数据目录/);
+  });
+
+  test("拒绝不属于当前用户或不存在的路径", () => {
+    expect(checkTrashTarget("/Library/Caches/x", tctx, roots)).toMatch(/不属于当前用户/);
+    expect(checkTrashTarget(`${HOME}/gone`, tctx, missing)).toMatch(/不存在/);
+  });
+});

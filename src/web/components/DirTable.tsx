@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { NodeView } from "../api";
+import type { Annotation, MarkInput, NodeView } from "../api";
+import { RiskBadge } from "./RiskBadge";
 import { bytes, count, date, percent } from "../format";
 import { t } from "../i18n";
 
@@ -15,10 +16,19 @@ interface Row {
   denied: boolean;
   /** 可进入的目录才有路径 */
   path: string | null;
+  ann: Annotation | null;
 }
 
 /** 目录树表：当前目录的直接子目录，加一行「本目录下的文件」 */
-export function DirTable({ view, onOpen }: { view: NodeView; onOpen: (path: string) => void }) {
+export function DirTable({
+  view,
+  onOpen,
+  onMark,
+}: {
+  view: NodeView;
+  onOpen: (path: string) => void;
+  onMark: (m: MarkInput) => void;
+}) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "size", desc: true });
 
   const rows = useMemo(() => {
@@ -32,6 +42,7 @@ export function DirTable({ view, onOpen }: { view: NodeView; onOpen: (path: stri
       mtime: c.mtime,
       denied: c.denied,
       path: `${base}/${c.name}`,
+      ann: { rule: c.rule, mark: c.mark },
     }));
     const childSize = view.children.reduce((s, c) => s + c.size, 0);
     const childApparent = view.children.reduce((s, c) => s + c.apparent, 0);
@@ -47,6 +58,7 @@ export function DirTable({ view, onOpen }: { view: NodeView; onOpen: (path: stri
         mtime: 0,
         denied: false,
         path: null,
+        ann: null,
       });
     }
     const dir = sort.desc ? -1 : 1;
@@ -73,6 +85,7 @@ export function DirTable({ view, onOpen }: { view: NodeView; onOpen: (path: stri
       <table className="dirtable">
         <thead>
           <tr>
+            <th className="mark-col" aria-label={t.mark.mark} />
             {header("name", t.table.name, false)}
             {header("size", t.table.size)}
             <th className="num">{t.table.share}</th>
@@ -89,12 +102,38 @@ export function DirTable({ view, onOpen }: { view: NodeView; onOpen: (path: stri
               tabIndex={r.path ? 0 : undefined}
               onKeyDown={(e) => e.key === "Enter" && r.path && onOpen(r.path)}
             >
+              <td className="mark-col">
+                {r.path && r.ann && r.ann.rule?.risk !== "danger" && (
+                  <button
+                    className={`icon-btn ${r.ann.mark === "marked" ? "on" : ""}`}
+                    title={r.ann.mark === "marked" ? t.mark.unmark : t.mark.mark}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMark({
+                        path: r.path!,
+                        kind: "dir",
+                        size: r.size,
+                        status: r.ann!.mark === "marked" ? null : "marked",
+                        ruleId: r.ann!.rule?.id,
+                      });
+                    }}
+                  >
+                    {r.ann.mark === "marked" ? "★" : "☆"}
+                  </button>
+                )}
+              </td>
               <td className="name-cell">
                 <span className="name" title={r.name}>
                   {r.path ? "📁 " : "📄 "}
                   {r.name}
                 </span>
                 {r.denied && <span className="tag denied">🔒 {t.table.denied}</span>}
+                {r.ann?.rule && (
+                  <span className="rule-chip" title={r.ann.rule.name}>
+                    <RiskBadge risk={r.ann.rule.risk} compact />
+                    {r.ann.rule.name}
+                  </span>
+                )}
                 <span className="sizebar" style={{ width: `${(r.size / max) * 100}%` }} />
               </td>
               <td className="num strong" title={t.table.apparentTip(bytes(r.apparent))}>

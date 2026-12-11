@@ -4,8 +4,11 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import index from "../web/index.html";
+import { existsSync } from "node:fs";
+import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
+import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
 import { ScanManager } from "./scan-manager";
-import { Store, type DirRow, type SnapshotReader } from "./store";
+import { Store, type DirRow, type FileRow, type MarkStatus, type SnapshotReader } from "./store";
 import { defaultScanRoot, volumeInfo } from "./volume";
 
 const dev = process.argv.includes("--dev");
@@ -13,7 +16,8 @@ const dataDir = process.env.DISKBOARD_DATA ?? join(homedir(), "Library/Applicati
 const token = process.env.DISKBOARD_TOKEN ?? crypto.randomUUID().replaceAll("-", "");
 
 const store = new Store(dataDir);
-const scans = new ScanManager(store);
+const scans = new ScanManager(store, defaultScanRoot(), () => store.reconcileMarks((p) => existsSync(p)));
+const uid = process.getuid?.() ?? -1;
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -36,6 +40,45 @@ function readerFor(idParam: string): SnapshotReader | Response {
   const id = idParam === "latest" ? store.latestDone()?.id : Number(idParam);
   const r = id ? store.reader(id) : null;
   return r ?? fail(404, "快照不存在");
+}
+
+// ---------- 规则求值（按快照和规则版本缓存） ----------
+
+const evalCache = new Map<string, Evaluation>();
+let rulesError: string | undefined;
+
+function evaluationFor(r: SnapshotReader): Evaluation {
+  const { rules, version, error } = loadRules(dataDir);
+  rulesError = error;
+  const key = `${r.meta.id}:${version}`;
+  let ev = evalCache.get(key);
+  if (!ev) {
+    const t0 = Date.now();
+    ev = evaluate(r, rules, defaultContext());
+    console.log(`规则求值：快照 ${r.meta.id}，${ev.matches.length} 条建议，用时 ${Date.now() - t0}ms`);
+    evalCache.clear();
+    evalCache.set(key, ev);
+  }
+  return ev;
+}
+
+/** 给目录行和文件行补上规则命中和标记状态 */
+function annotate(r: SnapshotReader, basePath: string) {
+  const ev = evaluationFor(r);
+  const byPath = new Map(ev.matches.map((m) => [m.path, m]));
+  const ruleById = new Map(ev.rules.map((x) => [x.id, x]));
+  const marks = new Map(store.listMarks().map((m) => [m.path, m.status]));
+  const base = basePath === "/" ? "" : basePath;
+  const info = (name: string) => {
+    const path = `${base}/${name}`;
+    const m = byPath.get(path);
+    const rule = m ? ruleById.get(m.ruleId) : undefined;
+    return { rule: rule ? { id: rule.id, name: rule.name, risk: rule.risk } : null, mark: marks.get(path) ?? null };
+  };
+  return {
+    dir: (d: DirRow) => ({ ...d, ...info(d.name) }),
+    file: (f: FileRow) => ({ ...f, ...info(f.name) }),
+  };
 }
 
 interface TreeNode extends DirRow {
@@ -99,13 +142,15 @@ const server = Bun.serve({
         const path = url.searchParams.get("path");
         const node = path ? r.findByPath(path) : r.dir(Number(url.searchParams.get("id") ?? r.meta.rootId));
         if (!node) return fail(404, "目录不存在");
+        const nodePath = r.path(node.id);
+        const a = annotate(r, nodePath);
         return json({
           snapshot: r.meta,
           node,
-          path: r.path(node.id),
+          path: nodePath,
           ancestors: r.ancestors(node.id).map((d) => ({ id: d.id, name: d.name })),
-          children: r.children(node.id, 500),
-          files: r.files(node.id, 50),
+          children: r.children(node.id, 500).map(a.dir),
+          files: r.files(node.id, 50).map(a.file),
         });
       }),
     },
@@ -139,6 +184,81 @@ const server = Bun.serve({
         if (r instanceof Response) return r;
         return json(r.deniedDirs(1000));
       }),
+    },
+
+    "/api/snapshots/:id/suggestions": {
+      GET: api((req) => {
+        const r = readerFor(req.params.id!);
+        if (r instanceof Response) return r;
+        const ev = evaluationFor(r);
+        const marks = new Map(store.listMarks().map((m) => [m.path, m]));
+        // 已清理的不再列出；标记状态随建议一起返回
+        const matches = ev.matches
+          .filter((m) => marks.get(m.path)?.status !== "cleaned")
+          .map((m) => ({ ...m, mark: marks.get(m.path)?.status ?? null }));
+        return json({
+          rules: ev.rules.filter((x) => x.risk !== "info"),
+          matches,
+          categories: ev.categories,
+          uncategorized: ev.uncategorized,
+          rulesError,
+        });
+      }),
+    },
+
+    "/api/marks": {
+      GET: api(() => json({ marks: store.listMarks(), totalFreed: store.totalFreed() })),
+      POST: api(async (req) => {
+        const b = (await req.json().catch(() => null)) as {
+          path?: string;
+          kind?: "dir" | "file";
+          status?: MarkStatus | null;
+          note?: string;
+          size?: number;
+          ruleId?: string;
+        } | null;
+        if (!b?.path || !b.path.startsWith("/")) return fail(400, "缺少路径");
+        if (b.status == null) {
+          store.deleteMark(b.path);
+          return json({ ok: true });
+        }
+        if (b.status !== "marked" && b.status !== "ignored") return fail(400, "状态无效");
+        store.upsertMark({ path: b.path, kind: b.kind === "file" ? "file" : "dir", status: b.status, note: b.note, size: Number(b.size ?? 0), ruleId: b.ruleId });
+        return json({ ok: true });
+      }),
+    },
+
+    "/api/trash": {
+      POST: api(async (req) => {
+        const b = (await req.json().catch(() => null)) as { items?: Array<{ path: string; kind?: "dir" | "file"; size?: number; ruleId?: string }> } | null;
+        const items = b?.items ?? [];
+        if (items.length === 0 || items.length > 500) return fail(400, "需要 1–500 个路径");
+        const { rules } = loadRules(dataDir);
+        const ctx = { home: homedir(), uid, dataDir, rules };
+        const results: TrashResult[] = [];
+        for (const it of items) {
+          const reason = checkTrashTarget(String(it.path), ctx);
+          const res = reason ? { path: it.path, ok: false, message: reason } : await moveToTrash(it.path);
+          results.push(res);
+          const size = Number(it.size ?? 0);
+          store.recordAction({ action: "trash", path: it.path, size, ok: res.ok, message: res.message ?? null });
+          if (res.ok) store.markCleaned(it.path, it.kind === "file" ? "file" : "dir", size, it.ruleId ?? store.getMark(it.path)?.ruleId ?? null);
+        }
+        return json({ results, totalFreed: store.totalFreed() });
+      }),
+    },
+
+    "/api/reveal": {
+      POST: api(async (req) => {
+        const b = (await req.json().catch(() => null)) as { path?: string } | null;
+        if (!b?.path || !b.path.startsWith("/") || !existsSync(b.path)) return fail(404, "路径不存在");
+        reveal(b.path);
+        return json({ ok: true });
+      }),
+    },
+
+    "/api/actions": {
+      GET: api(() => json(store.listActions(200))),
     },
 
     "/api/*": () => fail(404, "接口不存在"),

@@ -2,8 +2,18 @@
 import type { DirRow, FileRow, SnapshotMeta } from "../server/store";
 import type { RunningScan } from "../server/scan-manager";
 import type { VolumeInfo } from "../server/volume";
+import type { Mark, MarkStatus, ActionRecord } from "../server/store";
+import type { CategoryId, CategorySummary, Risk, Rule, RuleMatch } from "../server/rules";
+import type { TrashResult } from "../server/cleaner";
 
-export type { DirRow, FileRow, SnapshotMeta, RunningScan, VolumeInfo };
+export type { DirRow, FileRow, SnapshotMeta, RunningScan, VolumeInfo, Mark, MarkStatus, ActionRecord };
+export type { CategoryId, CategorySummary, Risk, Rule, RuleMatch, TrashResult };
+
+/** 目录行/文件行附带的规则命中和标记状态 */
+export interface Annotation {
+  rule: { id: string; name: string; risk: Risk } | null;
+  mark: MarkStatus | null;
+}
 
 const KEY = "diskboard-token";
 
@@ -53,8 +63,32 @@ export interface NodeView {
   node: DirRow;
   path: string;
   ancestors: Array<{ id: number; name: string }>;
-  children: DirRow[];
-  files: FileRow[];
+  children: Array<DirRow & Annotation>;
+  files: Array<FileRow & Annotation>;
+}
+
+export interface Suggestions {
+  rules: Rule[];
+  matches: Array<RuleMatch & { mark: MarkStatus | null }>;
+  categories: CategorySummary[];
+  uncategorized: number;
+  rulesError?: string;
+}
+
+export interface MarkInput {
+  path: string;
+  kind: "dir" | "file";
+  status: "marked" | "ignored" | null;
+  size: number;
+  note?: string;
+  ruleId?: string;
+}
+
+export interface TrashItem {
+  path: string;
+  kind: "dir" | "file";
+  size: number;
+  ruleId?: string;
 }
 
 export interface TreeNode extends DirRow {
@@ -70,5 +104,11 @@ export const api = {
   node: (snapshot: number, path: string) =>
     request<NodeView>(`/api/snapshots/${snapshot}/node?path=${encodeURIComponent(path)}`),
   tree: (snapshot: number, id: number) => request<TreeNode>(`/api/snapshots/${snapshot}/tree?id=${id}&depth=2&limit=${TREE_LIMIT}`),
+  suggestions: (snapshot: number) => request<Suggestions>(`/api/snapshots/${snapshot}/suggestions`),
+  marks: () => request<{ marks: Mark[]; totalFreed: number }>("/api/marks"),
+  setMark: (m: MarkInput) => request<{ ok: true }>("/api/marks", { method: "POST", body: JSON.stringify(m) }),
+  trash: (items: TrashItem[]) =>
+    request<{ results: TrashResult[]; totalFreed: number }>("/api/trash", { method: "POST", body: JSON.stringify({ items }) }),
+  reveal: (path: string) => request<{ ok: true }>("/api/reveal", { method: "POST", body: JSON.stringify({ path }) }),
   denied: (snapshot: number) => request<{ total: number; paths: string[] }>(`/api/snapshots/${snapshot}/denied`),
 };

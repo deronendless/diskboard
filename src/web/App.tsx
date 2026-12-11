@@ -1,34 +1,62 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type AppState, type NodeView, type TreeNode } from "./api";
+import {
+  api,
+  ApiError,
+  type AppState,
+  type CategoryId,
+  type Mark,
+  type MarkInput,
+  type NodeView,
+  type Suggestions,
+  type TreeNode,
+} from "./api";
 import { t } from "./i18n";
 import { ScanBar } from "./components/ScanBar";
 import { Overview } from "./components/Overview";
+import { CategoryCards } from "./components/CategoryCards";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { DirTable } from "./components/DirTable";
 import { FileList } from "./components/FileList";
 import { Treemap } from "./components/Treemap";
+import { CleanView } from "./components/CleanView";
 
-/** 当前目录保存在地址栏 hash 里（#/Users/me），刷新和前进后退都能用 */
-function useHashPath(): [string, (p: string) => void] {
-  const read = () => decodeURIComponent(location.hash.slice(1)) || "/";
-  const [path, setPath] = useState(read);
+type Route = { tab: "browse"; path: string } | { tab: "clean" };
+
+/** 地址栏 hash：#/Users/me 表示浏览该目录，#clean 表示待清理页 */
+function useRoute(): [Route, (r: Route) => void] {
+  const read = (): Route => {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h === "clean") return { tab: "clean" };
+    return { tab: "browse", path: h || "/" };
+  };
+  const [route, setRoute] = useState(read);
   useEffect(() => {
-    const onHash = () => setPath(read());
+    const onHash = () => setRoute(read());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const go = useCallback((p: string) => {
-    location.hash = encodeURIComponent(p).replaceAll("%2F", "/");
+  const go = useCallback((r: Route) => {
+    location.hash = r.tab === "clean" ? "clean" : encodeURIComponent(r.path).replaceAll("%2F", "/");
   }, []);
-  return [path, go];
+  return [route, go];
 }
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [path, go] = useHashPath();
+  const [route, go] = useRoute();
+  const [lastPath, setLastPath] = useState("/");
   const [view, setView] = useState<NodeView | null>(null);
   const [tree, setTree] = useState<TreeNode | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
+  const [marks, setMarks] = useState<{ marks: Mark[]; totalFreed: number }>({ marks: [], totalFreed: 0 });
+  const [category, setCategory] = useState<CategoryId | null>(null);
+
+  const browsePath = route.tab === "browse" ? route.path : lastPath;
+  useEffect(() => {
+    if (route.tab === "browse") setLastPath(route.path);
+  }, [route]);
+  const openPath = useCallback((path: string) => go({ tab: "browse", path }), [go]);
 
   const refresh = useCallback(async () => {
     try {
@@ -48,25 +76,44 @@ export function App() {
   }, [refresh, scanning]);
 
   const snapshotId = state?.latest?.id;
-  useEffect(() => {
+
+  const loadView = useCallback(async () => {
     if (!snapshotId) return;
-    let stale = false;
-    (async () => {
-      try {
-        const v = await api.node(snapshotId, path);
-        if (stale) return;
-        setView(v);
-        const tr = await api.tree(snapshotId, v.node.id);
-        if (!stale) setTree(tr);
-      } catch (e) {
-        // 新快照里没有这个目录（比如已被删除）：回到根目录
-        if (!stale && e instanceof ApiError && e.status === 404 && path !== "/") go("/");
-      }
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [snapshotId, path, go]);
+    try {
+      const v = await api.node(snapshotId, browsePath);
+      setView(v);
+      setTree(await api.tree(snapshotId, v.node.id));
+    } catch (e) {
+      // 新快照里没有这个目录（比如已被删除）：回到根目录
+      if (e instanceof ApiError && e.status === 404 && browsePath !== "/") openPath("/");
+    }
+  }, [snapshotId, browsePath, openPath]);
+
+  const loadCleanup = useCallback(async () => {
+    if (!snapshotId) return;
+    const [s, m] = await Promise.all([api.suggestions(snapshotId), api.marks()]);
+    setSuggestions(s);
+    setMarks(m);
+  }, [snapshotId]);
+
+  useEffect(() => {
+    void loadView();
+  }, [loadView]);
+  useEffect(() => {
+    void loadCleanup();
+  }, [loadCleanup]);
+
+  const onChanged = useCallback(async () => {
+    await Promise.all([loadView(), loadCleanup()]);
+  }, [loadView, loadCleanup]);
+
+  const onMark = useCallback(
+    async (m: MarkInput) => {
+      await api.setMark(m);
+      await onChanged();
+    },
+    [onChanged],
+  );
 
   const startScan = async () => {
     try {
@@ -80,10 +127,25 @@ export function App() {
     await refresh();
   };
 
+  const markedCount = marks.marks.filter((m) => m.status === "marked").length;
+
   return (
     <div className="app">
       <header className="topbar">
-        <h1>{t.appName}</h1>
+        <div className="brand">
+          <h1>{t.appName}</h1>
+          {state?.latest && (
+            <nav className="tabs" aria-label="视图">
+              <button className={route.tab === "browse" ? "tab on" : "tab"} onClick={() => openPath(lastPath)}>
+                {t.tabs.browse}
+              </button>
+              <button className={route.tab === "clean" ? "tab on" : "tab"} onClick={() => go({ tab: "clean" })}>
+                {t.tabs.clean}
+                {markedCount > 0 && <span className="count">{markedCount}</span>}
+              </button>
+            </nav>
+          )}
+        </div>
         {state && <ScanBar state={state} onStart={startScan} onCancel={cancelScan} />}
       </header>
 
@@ -100,24 +162,45 @@ export function App() {
         </section>
       )}
 
-      {state?.latest && (
+      {state?.latest && route.tab === "browse" && (
         <>
           <Overview snapshot={state.latest} />
+          {suggestions && (
+            <CategoryCards
+              suggestions={suggestions}
+              denied={state.latest.denied}
+              onOpen={(c) => {
+                setCategory(c);
+                go({ tab: "clean" });
+              }}
+            />
+          )}
           {view && (
             <>
-              <Breadcrumb view={view} onOpen={go} />
+              <Breadcrumb view={view} onOpen={openPath} />
               <div className="explorer">
                 <section className="card">
-                  <DirTable view={view} onOpen={go} />
-                  <FileList view={view} />
+                  <DirTable view={view} onOpen={openPath} onMark={onMark} />
+                  <FileList view={view} onMark={onMark} />
                 </section>
-                <section className="card">
-                  {tree && <Treemap tree={tree} basePath={view.path} onOpen={go} />}
-                </section>
+                <section className="card">{tree && <Treemap tree={tree} basePath={view.path} onOpen={openPath} />}</section>
               </div>
             </>
           )}
         </>
+      )}
+
+      {state?.latest && route.tab === "clean" && suggestions && (
+        <CleanView
+          snapshot={state.latest}
+          suggestions={suggestions}
+          marks={marks.marks}
+          totalFreed={marks.totalFreed}
+          category={category}
+          onCategory={setCategory}
+          onChanged={onChanged}
+          onBrowse={openPath}
+        />
       )}
     </div>
   );

@@ -1,0 +1,377 @@
+# diskboard 内置规则
+#
+# 用户规则放在数据目录的 rules.yaml（默认 ~/Library/Application Support/diskboard/rules.yaml），
+# 格式相同：id 相同的规则会覆盖内置规则，写 `disabled: true` 可以关闭某条内置规则。
+#
+# 字段：
+#   id           唯一标识
+#   name         显示名称
+#   category     分类：cache 缓存 / dev 开发工具 / sdk 模拟器与 SDK / apps 应用 /
+#                media 媒体 / docs 文档 / system 系统 / other 其他
+#   risk         safe 安全 / caution 谨慎 / danger 危险（只展示）/ info 仅用于分类
+#   description  这是什么、删了会怎样
+#   paths        目录路径模式：~ 表示家目录，* 匹配一层中的任意名字，
+#                **/名字 匹配任意深度下的该名字（嵌套在同名目录里的不重复匹配）
+#   exclude      排除的路径模式，dir/** 表示该目录及其下所有内容
+#   files        改为匹配文件：under 目录列表、ext 扩展名、minSize、olderThanDays、by（mtime/atime）
+#   minSize      小于此大小的不列出，例如 10MB、1GB
+#   olderThanDays  子树内最后修改时间早于 N 天才列出
+#   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理
+#   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位
+#   hint         补充说明
+
+rules:
+  # ---------- 危险：只展示 ----------
+  - id: ai-tools
+    name: AI 工具数据
+    category: dev
+    risk: danger
+    description: Claude、Codex 和各 AI IDE 的会话记录、配置与登录状态。删除会丢失历史会话和设置。
+    paths:
+      - ~/.claude
+      - ~/.codex
+      - ~/.cursor
+      - ~/.trae
+      - ~/.windsurf
+      - ~/.kiro
+      - ~/.gemini
+      - ~/.lingma
+      - ~/.qoder-cn
+      - ~/.antigravity-ide
+      - ~/.workbuddy
+      - ~/.zcode
+      - ~/.kimi-work
+      - ~/.t3
+      - ~/Library/Application Support/Claude
+    cleanup: none
+    hint: 如需瘦身，请在对应工具里清理历史会话，不要直接删目录。
+
+  # ---------- 应用残留 ----------
+  - id: app-upgrade-backup
+    name: 应用升级备份
+    category: apps
+    risk: caution
+    description: 应用升级时留下的旧版本备份（例如 Docker 的 Docker.raw 虚拟磁盘）。确认新版本工作正常后通常可以删除。
+    paths:
+      - ~/Library/Application Support/*-upgrade-backup-*
+    minSize: 10MB
+    cleanup: trash
+
+  # ---------- 容器与虚拟机 ----------
+  - id: docker-vm
+    name: Docker 虚拟磁盘
+    category: dev
+    risk: caution
+    description: Docker Desktop 的虚拟磁盘，里面是镜像、容器和数据卷。直接删文件会丢掉所有容器数据。
+    paths:
+      - ~/Library/Containers/com.docker.docker
+    cleanup: command
+    command: docker system df && docker system prune -a
+    hint: prune -a 会删除所有未使用的镜像、停止的容器和构建缓存；数据卷需要另加 --volumes。
+
+  # ---------- 模拟器与 SDK ----------
+  - id: sim-runtimes
+    name: iOS 模拟器运行时
+    category: sdk
+    risk: caution
+    description: Xcode 下载的模拟器系统镜像，每个 5–20GB。不再调试的系统版本可以删除，需要时可在 Xcode 里重新下载。
+    paths:
+      - /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime/*
+      - /Library/Developer/CoreSimulator/Cryptex/Images/bundle/*
+    minSize: 100MB
+    cleanup: command
+    command: xcrun simctl runtime list && xcrun simctl runtime delete <运行时 ID>
+
+  - id: sim-devices
+    name: 模拟器设备
+    category: sdk
+    risk: safe
+    description: 模拟器设备的数据。失效设备（对应的运行时已删除）可以安全清理。
+    paths:
+      - ~/Library/Developer/CoreSimulator/Devices
+    minSize: 100MB
+    cleanup: command
+    command: xcrun simctl delete unavailable
+
+  - id: sim-caches
+    name: 模拟器缓存
+    category: sdk
+    risk: safe
+    description: CoreSimulator 的缓存，删除后会自动重建。
+    paths:
+      - ~/Library/Developer/CoreSimulator/Caches
+    minSize: 10MB
+    cleanup: trash
+
+  - id: xcode-derived-data
+    name: Xcode DerivedData
+    category: sdk
+    risk: safe
+    description: Xcode 的编译中间产物和索引。删除后下次编译会重新生成，首次编译变慢。
+    paths:
+      - ~/Library/Developer/Xcode/DerivedData
+    minSize: 10MB
+    cleanup: trash
+
+  - id: xcode-device-support
+    name: iOS DeviceSupport
+    category: sdk
+    risk: safe
+    description: 连接真机调试时下载的符号文件，每个系统版本一份。旧版本可以删除，再次连接该版本设备时会重新下载。
+    paths:
+      - ~/Library/Developer/Xcode/iOS DeviceSupport/*
+      - ~/Library/Developer/Xcode/watchOS DeviceSupport/*
+    minSize: 10MB
+    cleanup: trash
+
+  - id: xcode-archives
+    name: Xcode Archives
+    category: sdk
+    risk: caution
+    description: 打包归档。已上架版本的归档里有调试符号，排查线上崩溃时可能需要。
+    paths:
+      - ~/Library/Developer/Xcode/Archives/*
+    minSize: 10MB
+    cleanup: trash
+
+  - id: android-avd
+    name: Android 模拟器
+    category: sdk
+    risk: caution
+    description: Android 模拟器镜像和数据，删除后需要在 Android Studio 里重新创建。
+    paths:
+      - ~/.android/avd/*.avd
+    minSize: 100MB
+    cleanup: trash
+
+  # ---------- 包管理器缓存（特定规则放在通用缓存前面） ----------
+  - id: homebrew-cache
+    name: Homebrew 缓存
+    category: cache
+    risk: safe
+    description: Homebrew 下载的安装包。
+    paths:
+      - ~/Library/Caches/Homebrew
+    minSize: 10MB
+    cleanup: command
+    command: brew cleanup --prune=all
+
+  - id: npm-cache
+    name: npm 缓存
+    category: cache
+    risk: safe
+    description: npm 下载缓存，删除后安装依赖时会重新下载。
+    paths:
+      - ~/.npm/_cacache
+    minSize: 10MB
+    cleanup: command
+    command: npm cache clean --force
+
+  - id: pnpm-store
+    name: pnpm 存储
+    category: cache
+    risk: safe
+    description: pnpm 的全局内容寻址存储。prune 只删除没有任何项目引用的包。
+    paths:
+      - ~/.pnpm-store
+      - ~/Library/pnpm/store
+    minSize: 10MB
+    cleanup: command
+    command: pnpm store prune
+
+  - id: bun-cache
+    name: Bun 缓存
+    category: cache
+    risk: safe
+    description: Bun 的安装缓存。
+    paths:
+      - ~/.bun/install/cache
+    minSize: 10MB
+    cleanup: command
+    command: bun pm cache rm
+
+  - id: gradle-cache
+    name: Gradle 缓存
+    category: cache
+    risk: safe
+    description: Gradle 依赖和构建缓存，删除后下次构建会重新下载。
+    paths:
+      - ~/.gradle/caches
+      - ~/.gradle/wrapper/dists
+    minSize: 10MB
+    cleanup: trash
+
+  - id: maven-repo
+    name: Maven 本地仓库
+    category: cache
+    risk: caution
+    description: Maven 下载的依赖。删除后需要重新下载；离线环境或私有仓库的包可能无法再取回。
+    paths:
+      - ~/.m2/repository
+    minSize: 10MB
+    cleanup: trash
+
+  - id: xdg-cache
+    name: 命令行工具缓存（~/.cache）
+    category: cache
+    risk: safe
+    description: uv、pip、Hugging Face 等工具的缓存。删除后需要时会重新下载，模型类缓存可能很大、重新下载较慢。
+    paths:
+      - ~/.cache/*
+    minSize: 10MB
+    cleanup: trash
+
+  - id: app-caches
+    name: 应用缓存
+    category: cache
+    risk: safe
+    description: 应用的缓存目录，删除后应用会按需重建。应用正在运行时最好先退出。
+    paths:
+      - ~/Library/Caches/*
+    minSize: 10MB
+    cleanup: trash
+
+  # ---------- 项目依赖 ----------
+  - id: node-modules
+    name: 闲置的 node_modules
+    category: dev
+    risk: safe
+    description: 30 天没有修改过的项目依赖目录，需要时运行 install 即可恢复。
+    paths:
+      - ~/**/node_modules
+    exclude:
+      - ~/Library/**
+      - ~/.*/**
+    minSize: 10MB
+    olderThanDays: 30
+    cleanup: trash
+
+  # ---------- 版本管理器 ----------
+  - id: nvm-versions
+    name: nvm 中的 Node 版本
+    category: dev
+    risk: caution
+    description: nvm 安装的 Node.js 版本。不再使用的旧版本可以卸载。
+    paths:
+      - ~/.nvm/versions/node/*
+    minSize: 10MB
+    cleanup: command
+    command: nvm uninstall {name}
+
+  # ---------- AI 模型 ----------
+  - id: ollama-models
+    name: Ollama 模型
+    category: dev
+    risk: caution
+    description: 本地大模型文件，重新下载耗时较长。
+    paths:
+      - ~/.ollama/models
+    minSize: 100MB
+    cleanup: command
+    command: ollama list && ollama rm <模型名>
+
+  # ---------- 日志 ----------
+  - id: user-logs
+    name: 应用日志
+    category: cache
+    risk: safe
+    description: 应用写入的日志，排查问题时才需要。
+    paths:
+      - ~/Library/Logs/*
+    minSize: 10MB
+    cleanup: trash
+
+  - id: system-logs
+    name: 系统日志
+    category: system
+    risk: safe
+    description: 系统和服务写入的日志，归 root 所有，需要管理员权限清理。
+    paths:
+      - /private/var/log
+    minSize: 100MB
+    cleanup: trash
+
+  # ---------- 下载与废纸篓 ----------
+  - id: old-installers
+    name: 下载里的旧安装包
+    category: docs
+    risk: safe
+    description: 下载目录里 30 天前的安装包和压缩包，软件装好后通常不再需要。
+    files:
+      under:
+        - ~/Downloads
+      ext: [.dmg, .pkg, .zip, .iso, .xip, .tar.gz, .tgz, .rar, .7z]
+      olderThanDays: 30
+      by: mtime
+    minSize: 1MB
+    cleanup: trash
+
+  - id: trash
+    name: 废纸篓
+    category: other
+    risk: safe
+    description: 已经移到废纸篓的文件，仍然占用磁盘空间。
+    paths:
+      - ~/.Trash
+    minSize: 10MB
+    cleanup: none
+    hint: 在 Finder 里清空废纸篓后空间才会释放（diskboard 不做永久删除）。
+
+  # ---------- 大文件 ----------
+  - id: big-stale-files
+    name: 长期未访问的大文件
+    category: other
+    risk: caution
+    description: 1GB 以上且 180 天没有访问过的文件，请逐个确认是否还需要。
+    files:
+      under:
+        - "~"
+      olderThanDays: 180
+      by: atime
+    exclude:
+      - ~/Library/**
+    minSize: 1GB
+    cleanup: trash
+
+  # ---------- 仅用于分类 ----------
+  - id: class-apps
+    name: 应用程序
+    category: apps
+    risk: info
+    paths: [/Applications, ~/Applications, ~/Library/Application Support, ~/Library/Containers, ~/Library/Group Containers]
+
+  - id: class-media
+    name: 媒体
+    category: media
+    risk: info
+    paths: [~/Movies, ~/Music, ~/Pictures]
+
+  - id: class-docs
+    name: 文档
+    category: docs
+    risk: info
+    paths: [~/Documents, ~/Desktop, ~/Downloads]
+
+  - id: class-sdk
+    name: Xcode 与模拟器
+    category: sdk
+    risk: info
+    paths: [~/Library/Developer, /Library/Developer, /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime]
+
+  - id: class-dev
+    name: 开发环境
+    category: dev
+    risk: info
+    paths: [/opt/homebrew, /usr/local, ~/.nvm, ~/.android, ~/.gradle, ~/.m2, ~/.npm, ~/.bun, ~/.pnpm-store, ~/.cargo, ~/.rustup, ~/go, ~/.docker]
+
+  - id: class-cache
+    name: 缓存
+    category: cache
+    risk: info
+    paths: [~/Library/Caches, ~/.cache, /Library/Caches, /private/var/folders]
+
+  - id: class-system
+    name: 系统
+    category: system
+    risk: info
+    paths: [/System, /usr, /private, /Library, /.Spotlight-V100, /.fseventsd, /.DocumentRevisions-V100]

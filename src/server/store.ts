@@ -74,7 +74,66 @@ CREATE TABLE IF NOT EXISTS snapshots (
   denied INTEGER NOT NULL DEFAULT 0,
   pinned INTEGER NOT NULL DEFAULT 0,
   error TEXT
+);
+CREATE TABLE IF NOT EXISTS marks (
+  path TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  note TEXT,
+  size INTEGER NOT NULL DEFAULT 0,
+  rule_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  cleaned_at INTEGER,
+  freed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  ok INTEGER NOT NULL,
+  message TEXT
 );`;
+
+export type MarkStatus = "marked" | "ignored" | "cleaned";
+
+export interface Mark {
+  path: string;
+  kind: "dir" | "file";
+  status: MarkStatus;
+  note: string | null;
+  size: number;
+  ruleId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  cleanedAt: number | null;
+  freed: number;
+}
+
+export interface ActionRecord {
+  id: number;
+  at: number;
+  action: string;
+  path: string;
+  size: number;
+  ok: boolean;
+  message: string | null;
+}
+
+const markRow = (r: any): Mark => ({
+  path: r.path,
+  kind: r.kind,
+  status: r.status,
+  note: r.note,
+  size: r.size,
+  ruleId: r.rule_id,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  cleanedAt: r.cleaned_at,
+  freed: r.freed,
+});
 
 const SNAPSHOT_SCHEMA = `
 CREATE TABLE dirs (
@@ -227,6 +286,78 @@ export class Store {
     this.meta.query("DELETE FROM snapshots WHERE status IN ('cancelled', 'failed')").run();
   }
 
+  // ---------- 标记 ----------
+
+  listMarks(): Mark[] {
+    return (this.meta.query("SELECT * FROM marks ORDER BY updated_at DESC").all() as any[]).map(markRow);
+  }
+
+  getMark(path: string): Mark | null {
+    const r = this.meta.query("SELECT * FROM marks WHERE path = ?").get(path);
+    return r ? markRow(r) : null;
+  }
+
+  upsertMark(m: { path: string; kind: "dir" | "file"; status: MarkStatus; note?: string | null; size: number; ruleId?: string | null }) {
+    const now = Date.now();
+    this.meta
+      .query(
+        `INSERT INTO marks (path, kind, status, note, size, rule_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, status = excluded.status, note = COALESCE(excluded.note, marks.note),
+           size = excluded.size, rule_id = COALESCE(excluded.rule_id, marks.rule_id), updated_at = excluded.updated_at,
+           cleaned_at = NULL, freed = 0`,
+      )
+      .run(m.path, m.kind, m.status, m.note ?? null, m.size, m.ruleId ?? null, now, now);
+  }
+
+  deleteMark(path: string) {
+    this.meta.query("DELETE FROM marks WHERE path = ?").run(path);
+  }
+
+  /** 记为已清理；没有标记过的（例如直接从建议里清理）也补一条记录 */
+  markCleaned(path: string, kind: "dir" | "file", size: number, ruleId: string | null) {
+    const now = Date.now();
+    this.meta
+      .query(
+        `INSERT INTO marks (path, kind, status, size, rule_id, created_at, updated_at, cleaned_at, freed) VALUES (?, ?, 'cleaned', ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(path) DO UPDATE SET status = 'cleaned', cleaned_at = excluded.cleaned_at, freed = excluded.freed, updated_at = excluded.updated_at`,
+      )
+      .run(path, kind, size, ruleId, now, now, now, size);
+  }
+
+  /** 标记跟着路径走：标记过的路径已经不存在，就记为已清理 */
+  reconcileMarks(exists: (path: string) => boolean): number {
+    let n = 0;
+    for (const m of this.listMarks()) {
+      if (m.status === "marked" && !exists(m.path)) {
+        this.markCleaned(m.path, m.kind, m.size, m.ruleId);
+        n++;
+      }
+    }
+    return n;
+  }
+
+  totalFreed(): number {
+    return (this.meta.query("SELECT COALESCE(SUM(freed), 0) AS n FROM marks WHERE status = 'cleaned'").get() as any).n;
+  }
+
+  recordAction(a: Omit<ActionRecord, "id" | "at">) {
+    this.meta
+      .query("INSERT INTO actions (at, action, path, size, ok, message) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(Date.now(), a.action, a.path, a.size, a.ok ? 1 : 0, a.message);
+  }
+
+  listActions(limit = 200): ActionRecord[] {
+    return (this.meta.query("SELECT * FROM actions ORDER BY id DESC LIMIT ?").all(limit) as any[]).map((r) => ({
+      id: r.id,
+      at: r.at,
+      action: r.action,
+      path: r.path,
+      size: r.size,
+      ok: !!r.ok,
+      message: r.message,
+    }));
+  }
+
   openWriter(id: number): SnapshotWriter {
     return new SnapshotWriter(this.snapshotPath(id));
   }
@@ -334,6 +465,19 @@ export class SnapshotReader {
       const f = fileRow(r);
       return { ...f, path: `${this.path(f.dirId)}/${f.name}`.replace(/^\/\//, "/") };
     });
+  }
+
+  child(parentId: number, name: string): DirRow | null {
+    const r = this.db.query("SELECT * FROM dirs WHERE parent_id = ? AND name = ?").get(parentId, name);
+    return r ? dirRow(r) : null;
+  }
+
+  dirsNamed(name: string): DirRow[] {
+    return (this.db.query("SELECT * FROM dirs WHERE name = ?").all(name) as any[]).map(dirRow);
+  }
+
+  filesAtLeast(minSize: number): FileRow[] {
+    return (this.db.query("SELECT * FROM files WHERE size >= ? ORDER BY size DESC").all(minSize) as any[]).map(fileRow);
   }
 
   /** 读不了的目录（展示路径，按路径排序） */
