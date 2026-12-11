@@ -5,9 +5,17 @@ import type { VolumeInfo } from "../server/volume";
 import type { Mark, MarkStatus, ActionRecord } from "../server/store";
 import type { CategoryId, CategorySummary, Risk, Rule, RuleMatch } from "../server/rules";
 import type { TrashResult } from "../server/cleaner";
+import type { DiffRow } from "../server/diff";
 
 export type { DirRow, FileRow, SnapshotMeta, RunningScan, VolumeInfo, Mark, MarkStatus, ActionRecord };
-export type { CategoryId, CategorySummary, Risk, Rule, RuleMatch, TrashResult };
+export type { CategoryId, CategorySummary, Risk, Rule, RuleMatch, TrashResult, DiffRow };
+
+export interface DiffView {
+  from: SnapshotMeta;
+  to: SnapshotMeta;
+  node: DiffRow;
+  children: DiffRow[];
+}
 
 /** 目录行/文件行附带的规则命中和标记状态 */
 export interface Annotation {
@@ -110,5 +118,12 @@ export const api = {
   trash: (items: TrashItem[]) =>
     request<{ results: TrashResult[]; totalFreed: number }>("/api/trash", { method: "POST", body: JSON.stringify({ items }) }),
   reveal: (path: string) => request<{ ok: true }>("/api/reveal", { method: "POST", body: JSON.stringify({ path }) }),
+  pin: (id: number, pinned: boolean) =>
+    request<{ ok: true }>(`/api/snapshots/${id}/pin`, { method: "POST", body: JSON.stringify({ pinned }) }),
+  deleteSnapshot: (id: number) => request<{ ok: true }>(`/api/snapshots/${id}/delete`, { method: "POST" }),
+  diff: (from: number, to: number, path: string) =>
+    request<DiffView>(`/api/diff?from=${from}&to=${to}&path=${encodeURIComponent(path)}`),
+  hotspots: (from: number, to: number, threshold: number) =>
+    request<{ rows: DiffRow[]; threshold: number }>(`/api/diff/hotspots?from=${from}&to=${to}&threshold=${threshold}`),
   denied: (snapshot: number) => request<{ total: number; paths: string[] }>(`/api/snapshots/${snapshot}/denied`),
 };

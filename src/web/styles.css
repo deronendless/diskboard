@@ -951,3 +951,124 @@ code {
 details > summary {
   cursor: pointer;
 }
+
+/* ---------- M3：历史与对比 ---------- */
+:root {
+  /* 发散色两极：增长用红、减少用蓝（dataviz 参考调色板的 diverging pair） */
+  --delta-up: #ec4647;
+  --delta-down: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --delta-up: #eb6263;
+    --delta-down: #338ced;
+  }
+}
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.history h3,
+.history h4 {
+  margin: 0;
+}
+.history h4 {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.history-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.history-table th.num {
+  text-align: right;
+}
+.pin-mark {
+  color: var(--mark);
+  font-size: 12px;
+}
+button.link.danger {
+  color: var(--danger);
+}
+.select-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.compare-tiles {
+  margin-bottom: 16px;
+}
+.delta-up {
+  color: var(--text-primary);
+  border-bottom: 3px solid var(--delta-up);
+}
+.delta-down {
+  color: var(--text-primary);
+  border-bottom: 3px solid var(--delta-down);
+}
+.hot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-bottom: 16px;
+}
+@media (max-width: 1000px) {
+  .hot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.hot-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.hot-list li {
+  position: relative;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.hot-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  word-break: break-all;
+}
+.hot-nums {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.delta-bar {
+  display: block;
+  height: 3px;
+  border-radius: 0 2px 2px 0;
+  margin-top: 4px;
+}
+.delta-bar.up {
+  background: var(--delta-up);
+}
+.delta-bar.down {
+  background: var(--delta-down);
+}
+.drill {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  scroll-margin-top: 16px;
+}
+.small-crumb {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.diff-table .bar-col {
+  width: 20%;
+  min-width: 80px;
+}
+.diff-table td.bar-col .delta-bar {
+  margin-top: 0;
+}

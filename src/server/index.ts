@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import index from "../web/index.html";
 import { existsSync } from "node:fs";
+import { diffChildren, hotspots } from "./diff";
 import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
 import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
 import { ScanManager } from "./scan-manager";
@@ -81,6 +82,14 @@ function annotate(r: SnapshotReader, basePath: string) {
   };
 }
 
+/** 解析 ?from=&to= 两个快照 */
+function diffPair(url: URL): { from: SnapshotReader; to: SnapshotReader } | Response {
+  const from = store.reader(Number(url.searchParams.get("from")));
+  const to = store.reader(Number(url.searchParams.get("to")));
+  if (!from || !to) return fail(404, "快照不存在");
+  return { from, to };
+}
+
 interface TreeNode extends DirRow {
   children?: TreeNode[];
 }
@@ -131,6 +140,39 @@ const server = Bun.serve({
         const body = (await req.json().catch(() => ({}))) as { pinned?: boolean };
         store.setPinned(Number(req.params.id), !!body.pinned);
         return json({ ok: true });
+      }),
+    },
+
+    "/api/snapshots/:id/delete": {
+      POST: api((req) => {
+        const id = Number(req.params.id);
+        if (scans.running?.snapshotId === id) return fail(409, "这次扫描还在进行");
+        if (!store.getSnapshot(id)) return fail(404, "快照不存在");
+        store.deleteSnapshot(id);
+        return json({ ok: true });
+      }),
+    },
+
+    "/api/diff": {
+      GET: api((req) => {
+        const url = new URL(req.url);
+        const pair = diffPair(url);
+        if (pair instanceof Response) return pair;
+        const res = diffChildren(pair.from, pair.to, url.searchParams.get("path") || "/");
+        return res ? json({ from: pair.from.meta, to: pair.to.meta, ...res }) : fail(404, "两次快照里都没有这个目录");
+      }),
+    },
+
+    "/api/diff/hotspots": {
+      GET: api((req) => {
+        const url = new URL(req.url);
+        const pair = diffPair(url);
+        if (pair instanceof Response) return pair;
+        const threshold = Math.max(1e6, Number(url.searchParams.get("threshold") ?? 1e8));
+        const t0 = Date.now();
+        const rows = hotspots(pair.from, pair.to, threshold).slice(0, 200);
+        console.log(`对比热点：快照 ${pair.from.meta.id} → ${pair.to.meta.id}，阈值 ${threshold}，${rows.length} 项，用时 ${Date.now() - t0}ms`);
+        return json({ from: pair.from.meta, to: pair.to.meta, threshold, rows });
       }),
     },
 

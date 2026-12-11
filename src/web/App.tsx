@@ -19,14 +19,16 @@ import { DirTable } from "./components/DirTable";
 import { FileList } from "./components/FileList";
 import { Treemap } from "./components/Treemap";
 import { CleanView } from "./components/CleanView";
+import { HistoryView } from "./components/HistoryView";
 
-type Route = { tab: "browse"; path: string } | { tab: "clean" };
+type Route = { tab: "browse"; path: string } | { tab: "clean" } | { tab: "history" };
 
-/** 地址栏 hash：#/Users/me 表示浏览该目录，#clean 表示待清理页 */
+/** 地址栏 hash：#/Users/me 表示浏览该目录，#clean 待清理页，#history 历史页 */
 function useRoute(): [Route, (r: Route) => void] {
   const read = (): Route => {
     const h = decodeURIComponent(location.hash.slice(1));
     if (h === "clean") return { tab: "clean" };
+    if (h === "history") return { tab: "history" };
     return { tab: "browse", path: h || "/" };
   };
   const [route, setRoute] = useState(read);
@@ -36,7 +38,7 @@ function useRoute(): [Route, (r: Route) => void] {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const go = useCallback((r: Route) => {
-    location.hash = r.tab === "clean" ? "clean" : encodeURIComponent(r.path).replaceAll("%2F", "/");
+    location.hash = r.tab === "browse" ? encodeURIComponent(r.path).replaceAll("%2F", "/") : r.tab;
   }, []);
   return [route, go];
 }
@@ -143,6 +145,9 @@ export function App() {
                 {t.tabs.clean}
                 {markedCount > 0 && <span className="count">{markedCount}</span>}
               </button>
+              <button className={route.tab === "history" ? "tab on" : "tab"} onClick={() => go({ tab: "history" })}>
+                {t.tabs.history}
+              </button>
             </nav>
           )}
         </div>
@@ -189,6 +194,8 @@ export function App() {
           )}
         </>
       )}
+
+      {state?.latest && route.tab === "history" && <HistoryView state={state} onChanged={refresh} onBrowse={openPath} />}
 
       {state?.latest && route.tab === "clean" && suggestions && (
         <CleanView

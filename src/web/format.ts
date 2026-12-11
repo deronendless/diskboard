@@ -42,3 +42,9 @@ export function duration(ms: number): string {
   const m = Math.floor(s / 60);
   return `${m} 分 ${s % 60} 秒`;
 }
+
+/** 带符号的大小：+1.20 GB / −300 MB */
+export function signedBytes(n: number): string {
+  if (n === 0) return "0 B";
+  return `${n > 0 ? "+" : "−"}${bytes(Math.abs(n))}`;
+}
