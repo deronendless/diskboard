@@ -1,0 +1,10 @@
+# diskboard
+
+需求和设计决定见 SPEC.md，改动前先读。
+
+- 运行时用 Bun：`bun test`、`bun run dev`、`bun:sqlite`、`Bun.serve`；前端用 HTML imports，不用 Vite
+- 扫描器（src/server/scanner.ts）只遍历和汇总，结果通过 sink 输出；改动后必须跑 `bun test`
+- 大小一律按实际占用（st_blocks × 512），硬链接去重，不跨卷，不跟随符号链接
+- 所有 /api 请求都要过 guard（token + Host 校验）
+- 不实现永久删除；清理只走 `/usr/bin/trash` 或显示官方命令
+- 界面文案放在 src/web/i18n.ts

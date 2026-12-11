@@ -1,0 +1,23 @@
+{
+  "name": "diskboard",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/d3-hierarchy": "^3.1.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  },
+  "dependencies": {
+    "d3-hierarchy": "^3.1.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "yaml": "^2.9.1"
+  },
+  "scripts": {
+    "start": "bun src/server/index.ts",
+    "dev": "bun --hot src/server/index.ts --dev",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  }
+}
