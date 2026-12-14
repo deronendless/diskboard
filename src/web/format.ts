@@ -40,7 +40,11 @@ export function duration(ms: number): string {
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s} 秒`;
   const m = Math.floor(s / 60);
-  return `${m} 分 ${s % 60} 秒`;
+  if (m < 60) return `${m} 分 ${s % 60} 秒`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} 小时 ${m % 60} 分` : `${h} 小时`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} 天 ${h % 24} 小时` : `${d} 天`;
 }
 
 /** 带符号的大小：+1.20 GB / −300 MB */
