@@ -4,7 +4,9 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import index from "../web/index.html";
-import { existsSync } from "node:fs";
+import pkg from "../../package.json";
+import { existsSync, mkdirSync } from "node:fs";
+import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstance } from "./instance";
 import { diffChildren, hotspots } from "./diff";
 import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
 import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
@@ -15,6 +17,20 @@ import { defaultScanRoot, volumeInfo } from "./volume";
 const dev = process.argv.includes("--dev");
 const dataDir = process.env.DISKBOARD_DATA ?? join(homedir(), "Library/Application Support/diskboard");
 const token = process.env.DISKBOARD_TOKEN ?? crypto.randomUUID().replaceAll("-", "");
+const openBrowser = (url: string) => {
+  if (!process.env.DISKBOARD_NO_OPEN) Bun.spawn(["open", url]);
+};
+
+mkdirSync(dataDir, { recursive: true });
+if (inAppBundle()) logToFile(join(dataDir, "diskboard.log"));
+
+// 单实例：已经有一个在运行，就打开它然后退出
+const running = await findRunning(dataDir);
+if (running) {
+  console.log(`diskboard 已在运行（pid ${running.pid}），打开已有实例`);
+  openBrowser(urlOf(running));
+  process.exit(0);
+}
 
 const store = new Store(dataDir);
 const scans = new ScanManager(store, defaultScanRoot(), () => store.reconcileMarks((p) => existsSync(p)));
@@ -94,11 +110,11 @@ interface TreeNode extends DirRow {
   children?: TreeNode[];
 }
 
-/** 树图数据：取子目录前 limit 个，逐层展开到 depth */
-function subtree(r: SnapshotReader, id: number, depth: number, limit: number): TreeNode[] {
-  return r.children(id, limit).map((c) =>
-    depth > 1 && c.dirs > 0 ? { ...c, children: subtree(r, c.id, depth - 1, limit) } : c,
-  );
+/** 层带数据：取子目录前 limit 个（只要不小于 min 字节的），逐层展开到 depth */
+function subtree(r: SnapshotReader, id: number, depth: number, limit: number, min: number): TreeNode[] {
+  return r
+    .children(id, limit, min)
+    .map((c) => (depth > 1 && c.dirs > 0 ? { ...c, children: subtree(r, c.id, depth - 1, limit, min) } : c));
 }
 
 const server = Bun.serve({
@@ -112,6 +128,7 @@ const server = Bun.serve({
       GET: api(() => {
         const { scanRoot } = defaultScanRoot();
         return json({
+          version: pkg.version,
           volume: volumeInfo(scanRoot),
           scanRoot,
           scan: scans.running,
@@ -203,11 +220,13 @@ const server = Bun.serve({
         if (r instanceof Response) return r;
         const url = new URL(req.url);
         const id = Number(url.searchParams.get("id") ?? r.meta.rootId);
-        const depth = Math.min(Number(url.searchParams.get("depth") ?? 2), 3);
+        const depth = Math.min(Number(url.searchParams.get("depth") ?? 2), 4);
         const limit = Math.min(Number(url.searchParams.get("limit") ?? 40), 100);
         const node = r.dir(id);
         if (!node) return fail(404, "目录不存在");
-        return json({ ...node, children: subtree(r, id, depth, limit) });
+        // 层带只画占比不小于 minShare 的目录，避免深层展开时节点爆炸
+        const min = node.size * Math.min(Math.max(Number(url.searchParams.get("minShare") ?? 0), 0), 0.1);
+        return json({ ...node, children: subtree(r, id, depth, limit, min) });
       }),
     },
 
@@ -303,13 +322,33 @@ const server = Bun.serve({
       GET: api(() => json(store.listActions(200))),
     },
 
+    "/api/shutdown": {
+      POST: api(() => {
+        console.log("收到退出请求");
+        setTimeout(shutdown, 100);
+        return json({ ok: true });
+      }),
+    },
+
     "/api/*": () => fail(404, "接口不存在"),
   },
   fetch: () => new Response("Not found", { status: 404 }),
 });
 
 allowedHosts = new Set([`127.0.0.1:${server.port}`, `localhost:${server.port}`]);
-const url = `http://127.0.0.1:${server.port}/?token=${token}`;
-console.log(`diskboard 已启动：${url}`);
+const port = server.port!;
+writeInstance(dataDir, { pid: process.pid, port, token });
+
+function shutdown() {
+  scans.cancel();
+  clearInstance(dataDir);
+  server.stop(true);
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+const url = urlOf({ port, token });
+console.log(`diskboard ${pkg.version} 已启动：${url}`);
 console.log(`数据目录：${dataDir}`);
-if (!process.env.DISKBOARD_NO_OPEN) Bun.spawn(["open", url]);
+openBrowser(url);

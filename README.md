@@ -4,14 +4,36 @@ macOS 本地磁盘看板：看清整个数据卷的目录和文件占用，标�
 
 ## 使用
 
+### 方式一：打包成 App（推荐）
+
+```bash
+bun install
+bun run build
+```
+
+产物在 `dist/`：
+
+| 文件 | 说明 |
+|---|---|
+| `Diskboard.app` | 双击启动，自动在浏览器打开看板；没有 Dock 图标，在网页左侧栏底部点「退出」关闭 |
+| `diskboard` | 同样的程序，单个可执行文件，适合在终端里运行 |
+| `Diskboard-<版本>-macos-<架构>.zip` | 用于发给别人 |
+
+把 `Diskboard.app` 拖进「应用程序」，然后在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里加入它，扫描就能读到受保护的目录。
+
+- 重复打开 App 不会启动第二个实例，而是打开已在运行的那个
+- App 模式下的日志在 `~/Library/Application Support/diskboard/diskboard.log`
+- 签名是 ad-hoc 的：**每次重新打包后需要在「完全磁盘访问权限」里重新勾选一次**；别人第一次打开需要右键 →「打开」
+
+### 方式二：直接运行源码
+
 ```bash
 bun install
 bun run start
 ```
 
 启动后会自动在浏览器打开带访问令牌的网址。服务只监听 `127.0.0.1`。
-
-建议先在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里加入运行 diskboard 的终端，否则部分目录会显示为「无权限」。
+此时需要给运行它的终端开「完全磁盘访问权限」，否则部分目录会显示为「无权限」。
 
 ## 清理规则
 
@@ -44,6 +66,7 @@ diskboard 只会「移到废纸篓」，不做永久删除；受保护目录、�
 bun run dev        # 热更新
 bun test           # 单元测试
 bun run typecheck  # 类型检查
+bun run build      # 打包到 dist/
 ```
 
 环境变量：
@@ -54,3 +77,4 @@ bun run typecheck  # 类型检查
 | `DISKBOARD_PORT` | 端口 | 随机空闲端口 |
 | `DISKBOARD_TOKEN` | 访问令牌 | 每次启动随机生成 |
 | `DISKBOARD_NO_OPEN` | 设为任意值则不自动打开浏览器 | — |
+| `DISKBOARD_SCAN_ROOT` | 只扫描这个目录（用于测试） | 整个数据卷 |

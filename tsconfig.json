@@ -26,5 +26,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // design/ 是一次性的设计稿，不参与类型检查
+  "exclude": ["node_modules", "dist", "design"]
 }

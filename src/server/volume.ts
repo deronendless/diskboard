@@ -13,6 +13,9 @@ export interface VolumeInfo {
 
 /** macOS 的数据卷；不存在时（非 APFS 布局）退回 / */
 export function defaultScanRoot(): { scanRoot: string; displayRoot: string } {
+  // 测试或只想扫某个目录时，用环境变量指定扫描根
+  const custom = process.env.DISKBOARD_SCAN_ROOT;
+  if (custom) return { scanRoot: custom, displayRoot: custom };
   const data = "/System/Volumes/Data";
   return existsSync(data) ? { scanRoot: data, displayRoot: "/" } : { scanRoot: "/", displayRoot: "/" };
 }

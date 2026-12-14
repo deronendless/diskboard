@@ -32,3 +32,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# bun build --compile 的临时文件
+*.bun-build
+
+# 设计稿（含本机真实扫描数据，不进仓库）
+design/

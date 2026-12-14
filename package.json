@@ -1,5 +1,6 @@
 {
   "name": "diskboard",
+  "version": "0.1.0",
   "type": "module",
   "private": true,
   "devDependencies": {
@@ -18,6 +19,7 @@
     "start": "bun src/server/index.ts",
     "dev": "bun --hot src/server/index.ts --dev",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "bun scripts/build.ts"
   }
 }
