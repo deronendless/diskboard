@@ -48,3 +48,10 @@ export function signedBytes(n: number): string {
   if (n === 0) return "0 B";
   return `${n > 0 ? "+" : "−"}${bytes(Math.abs(n))}`;
 }
+
+/** 简短日期：12月11日；跨年时带上年份 */
+export function shortDate(ms: number): string {
+  const d = new Date(ms);
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}

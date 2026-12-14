@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Annotation, MarkInput, NodeView } from "../api";
+import type { Measure } from "../cleanable";
 import { RiskBadge } from "./RiskBadge";
+import { Icon, Squircle, hue } from "./Icon";
 import { bytes, count, date, percent } from "../format";
 import { t } from "../i18n";
 
@@ -22,10 +24,13 @@ interface Row {
 /** 目录树表：当前目录的直接子目录，加一行「本目录下的文件」 */
 export function DirTable({
   view,
+  under,
   onOpen,
   onMark,
 }: {
   view: NodeView;
+  /** 某个目录下能清理的字节，用来在大小条上标出深色那段 */
+  under?: Measure;
   onOpen: (path: string) => void;
   onMark: (m: MarkInput) => void;
 }) {
@@ -68,6 +73,8 @@ export function DirTable({
   }, [view, sort]);
 
   const max = Math.max(1, ...rows.map((r) => r.size));
+  // 颜色跟着目录走：按大小排第几就用层带里同一种颜色，换排序也不变
+  const rank = useMemo(() => new Map([...view.children].sort((a, b) => b.size - a.size).map((c, i) => [String(c.id), i])), [view]);
   const header = (key: SortKey, label: string, numeric = true) => (
     <th
       className={numeric ? "num" : undefined}
@@ -88,8 +95,6 @@ export function DirTable({
             <th className="mark-col" aria-label={t.mark.mark} />
             {header("name", t.table.name, false)}
             {header("size", t.table.size)}
-            <th className="num">{t.table.share}</th>
-            {header("files", t.table.files)}
             {header("mtime", t.table.mtime)}
           </tr>
         </thead>
@@ -97,6 +102,7 @@ export function DirTable({
           {rows.map((r) => (
             <tr
               key={r.key}
+              style={{ "--h": r.path ? hue(rank.get(r.key) ?? 7) : hue(7) } as React.CSSProperties}
               className={r.path ? "clickable" : "loose"}
               onClick={() => r.path && onOpen(r.path)}
               tabIndex={r.path ? 0 : undefined}
@@ -118,29 +124,37 @@ export function DirTable({
                       });
                     }}
                   >
-                    {r.ann.mark === "marked" ? "★" : "☆"}
+                    <Icon name={r.ann.mark === "marked" ? "marked" : "mark"} />
                   </button>
                 )}
               </td>
               <td className="name-cell">
-                <span className="name" title={r.name}>
-                  {r.path ? "📁 " : "📄 "}
+                <Squircle name="folder" color="var(--h)" size={28} />
+                <span
+                  className={r.path ? "name" : "name loose-name"}
+                  title={`${r.name}\n${t.table.share} ${percent(r.size, view.node.size)} · ${t.table.files} ${count(r.files)}`}
+                >
                   {r.name}
                 </span>
-                {r.denied && <span className="tag denied">🔒 {t.table.denied}</span>}
+                {r.denied && (
+                  <span className="tag denied">
+                    <Icon name="lock" size={12} />
+                    {t.table.denied}
+                  </span>
+                )}
                 {r.ann?.rule && (
                   <span className="rule-chip" title={r.ann.rule.name}>
                     <RiskBadge risk={r.ann.rule.risk} compact />
                     {r.ann.rule.name}
                   </span>
                 )}
-                <span className="sizebar" style={{ width: `${(r.size / max) * 100}%` }} />
+                <span className="sizebar" style={{ width: `${(r.size / max) * 100}%` }}>
+                  {under && r.path && <i style={{ width: `${(Math.min(r.size, under(r.path, r.size)) / (r.size || 1)) * 100}%` }} />}
+                </span>
               </td>
               <td className="num strong" title={t.table.apparentTip(bytes(r.apparent))}>
                 {r.denied && r.files === 0 ? <span className="muted">{t.table.unknownSize}</span> : bytes(r.size)}
               </td>
-              <td className="num muted">{percent(r.size, view.node.size)}</td>
-              <td className="num muted">{count(r.files)}</td>
               <td className="num muted">{date(r.mtime)}</td>
             </tr>
           ))}

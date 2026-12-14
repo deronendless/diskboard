@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type AppState, type DiffRow, type DiffView, type SnapshotMeta } from "../api";
 import { bytes, count, dateTime, duration, signedBytes } from "../format";
 import { t } from "../i18n";
+import { Icon } from "./Icon";
 
 const THRESHOLDS = [10e6, 100e6, 1e9];
 
@@ -28,26 +29,19 @@ export function HistoryView({ state, onChanged, onBrowse }: Props) {
   const from = done.find((s) => s.id === fromId);
   const to = done.find((s) => s.id === toId);
 
+  const delta = from && to ? to.volumeUsed - from.volumeUsed : 0;
   return (
     <div className="history">
-      <SnapshotList state={state} onChanged={onChanged} />
-      <section className="card">
-        <div className="section-head">
-          <h2>{t.history.compare}</h2>
-          {done.length >= 2 && (
-            <div className="filters">
-              <SnapshotSelect label={t.history.from} snapshots={done} value={fromId} onChange={setFromId} />
-              <span className="muted">→</span>
-              <SnapshotSelect label={t.history.to} snapshots={done} value={toId} onChange={setToId} />
-            </div>
-          )}
+      <h1>{from && to ? t.history.headline(signedBytes(delta), duration(Math.max(0, to.startedAt - from.startedAt))) : t.history.title}</h1>
+      {done.length >= 2 && (
+        <div className="filters">
+          <SnapshotSelect label={t.history.from} snapshots={done} value={fromId} onChange={setFromId} />
+          <Icon name="chevron" size={12} className="muted" />
+          <SnapshotSelect label={t.history.to} snapshots={done} value={toId} onChange={setToId} />
         </div>
-        {done.length < 2 || !from || !to ? (
-          <p className="muted">{t.history.needTwo}</p>
-        ) : (
-          <Compare from={from} to={to} onBrowse={onBrowse} />
-        )}
-      </section>
+      )}
+      {done.length < 2 || !from || !to ? <p className="lede">{t.history.needTwo}</p> : <Compare from={from} to={to} onBrowse={onBrowse} />}
+      <SnapshotList state={state} onChanged={onChanged} />
     </div>
   );
 }
@@ -70,7 +64,7 @@ function SnapshotSelect({
         {snapshots.map((s) => (
           <option key={s.id} value={s.id}>
             {dateTime(s.startedAt)}
-            {s.pinned ? " ★" : ""}
+            {s.pinned ? `（${t.history.pinned}）` : ""}
           </option>
         ))}
       </select>
@@ -81,10 +75,9 @@ function SnapshotSelect({
 function SnapshotList({ state, onChanged }: { state: AppState; onChanged: () => Promise<void> }) {
   const runningId = state.scan?.snapshotId;
   return (
-    <section className="card">
-      <div className="section-head">
+    <section className="set">
+      <div className="set-h" title={t.history.keepNote}>
         <h2>{t.history.snapshots}</h2>
-        <span className="muted small">{t.history.keepNote}</span>
       </div>
       <table className="items history-table">
         <thead>
@@ -102,11 +95,11 @@ function SnapshotList({ state, onChanged }: { state: AppState; onChanged: () => 
             <tr key={s.id}>
               <td>
                 {dateTime(s.startedAt)}
-                {s.pinned && <span className="pin-mark"> ★ {t.history.pinned}</span>}
+                {s.pinned && <span className="tag">{t.history.pinned}</span>}
               </td>
-              <td className="num muted">{s.finishedAt ? duration(s.finishedAt - s.startedAt) : "—"}</td>
-              <td className="num strong">{s.status === "done" ? bytes(s.size) : "—"}</td>
-              <td className="num muted">{s.status === "done" ? count(s.files) : "—"}</td>
+              <td className="num muted">{s.finishedAt ? duration(s.finishedAt - s.startedAt) : ""}</td>
+              <td className="num strong">{s.status === "done" ? bytes(s.size) : ""}</td>
+              <td className="num muted">{s.status === "done" ? count(s.files) : ""}</td>
               <td className="num muted">{bytes(s.volumeUsed)}</td>
               <td className="row-actions">
                 {s.id === runningId ? (
@@ -178,40 +171,41 @@ function Compare({ from, to, onBrowse }: { from: SnapshotMeta; to: SnapshotMeta;
 
   return (
     <>
-      <div className="summary-tiles compare-tiles">
-        <DeltaTile label={t.history.deltaScanned} delta={to.size - from.size} />
+      <dl className="figs">
         <DeltaTile label={t.history.deltaUsed} delta={to.volumeUsed - from.volumeUsed} />
+        <DeltaTile label={t.history.deltaScanned} delta={to.size - from.size} />
         <DeltaTile label={t.history.deltaFree} delta={to.volumeFree - from.volumeFree} invert />
-      </div>
+      </dl>
 
-      <div className="section-head">
-        <div>
-          <h3>{t.history.hotspots}</h3>
-          <span className="muted small">{t.history.hotspotsHint}</span>
-        </div>
+      <section className="set">
+      <div className="set-h" title={t.history.hotspotsHint}>
+        <h2>{t.history.hotspots}</h2>
+      </div>
         <div className="filters">
-          <span className="muted small">{t.history.threshold}</span>
+          <span className="note">{t.history.threshold}</span>
           {THRESHOLDS.map((v) => (
             <button key={v} className={`chip ${threshold === v ? "on" : ""}`} onClick={() => setThreshold(v)}>
               {bytes(v)}
             </button>
           ))}
         </div>
-      </div>
 
       {!hot ? (
-        <p className="muted">…</p>
+        <p className="note">…</p>
       ) : (
         <div className="hot-grid">
-          <HotList title={`↑ ${t.history.grew}`} rows={grew} onDrill={drill} onBrowse={onBrowse} />
-          <HotList title={`↓ ${t.history.shrank}`} rows={shrank} onDrill={drill} onBrowse={onBrowse} />
+          <HotList dir="up" title={t.history.grew} rows={grew} onDrill={drill} onBrowse={onBrowse} />
+          <HotList dir="down" title={t.history.shrank} rows={shrank} onDrill={drill} onBrowse={onBrowse} />
         </div>
       )}
+      </section>
 
-      <div id="drill" className="drill">
-        <h3>{t.history.drill}</h3>
+      <section id="drill" className="set">
+        <div className="set-h">
+          <h2>{t.history.drill}</h2>
+        </div>
         {view && <DiffTable view={view} onOpen={setPath} />}
-      </div>
+      </section>
     </>
   );
 }
@@ -221,11 +215,11 @@ function DeltaTile({ label, delta, invert = false }: { label: string; delta: num
   const bad = invert ? delta < 0 : delta > 0;
   return (
     <div>
-      <span className="muted">{label}</span>{" "}
-      <strong className={`tile-value ${delta === 0 ? "" : bad ? "delta-up" : "delta-down"}`}>
-        {delta > 0 ? "↑ " : delta < 0 ? "↓ " : ""}
+      <dt>{label}</dt>
+      <dd className={delta === 0 ? "" : bad ? "delta-up" : "delta-down"}>
+        {delta !== 0 && <Icon name={delta > 0 ? "up" : "down"} size={18} />}
         {signedBytes(delta)}
-      </strong>
+      </dd>
     </div>
   );
 }
@@ -237,11 +231,13 @@ function StatusTag({ row }: { row: DiffRow }) {
 }
 
 function HotList({
+  dir,
   title,
   rows,
   onDrill,
   onBrowse,
 }: {
+  dir: "up" | "down";
   title: string;
   rows: DiffRow[];
   onDrill: (p: string) => void;
@@ -250,7 +246,10 @@ function HotList({
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.delta)));
   return (
     <div>
-      <h4>{title}</h4>
+      <h4 className={dir === "up" ? "delta-up" : "delta-down"}>
+        <Icon name={dir} size={14} />
+        {title}
+      </h4>
       {rows.length === 0 ? (
         <p className="muted small">{t.history.noChange}</p>
       ) : (
@@ -270,9 +269,7 @@ function HotList({
                 )}
               </div>
               <div className="hot-nums">
-                <span className="muted small">
-                  {bytes(r.oldSize)} → {bytes(r.newSize)}
-                </span>
+                <span className="note">{t.history.fromToShort(bytes(r.oldSize), bytes(r.newSize))}</span>
                 <strong>{signedBytes(r.delta)}</strong>
               </div>
               <span className={`delta-bar ${r.delta > 0 ? "up" : "down"}`} style={{ width: `${(Math.abs(r.delta) / max) * 100}%` }} />
@@ -290,21 +287,15 @@ function DiffTable({ view, onOpen }: { view: DiffView; onOpen: (p: string) => vo
   const max = useMemo(() => Math.max(1, ...view.children.map((c) => Math.abs(c.delta))), [view]);
   return (
     <>
-      <nav className="breadcrumb small-crumb">
+      <nav className="breadcrumb">
         {crumbs.map((c, i) => (
           <span key={c.path}>
-            {i > 1 && <span className="sep">/</span>}
-            {i === crumbs.length - 1 ? (
-              <strong>{c.label}</strong>
-            ) : (
-              <button className="link" onClick={() => onOpen(c.path)}>
-                {c.label}
-              </button>
-            )}
+            {i > 0 && <i className="sep">›</i>}
+            {i === crumbs.length - 1 ? <b>{c.label}</b> : <button onClick={() => onOpen(c.path)}>{c.label}</button>}
           </span>
         ))}
-        <span className="muted crumb-size">
-          {bytes(view.node.oldSize)} → {bytes(view.node.newSize)} · {signedBytes(view.node.delta)}
+        <span className="crumb-size">
+          {t.history.fromTo(bytes(view.node.oldSize), bytes(view.node.newSize), signedBytes(view.node.delta))}
         </span>
       </nav>
       <div className="table-wrap">
@@ -329,12 +320,12 @@ function DiffTable({ view, onOpen }: { view: DiffView; onOpen: (p: string) => vo
               >
                 <td className="name-cell">
                   <span className="name" title={c.name}>
-                    📁 {c.name}
+                    {c.name}
                   </span>
                   <StatusTag row={c} />
                 </td>
-                <td className="num muted">{c.status === "added" ? "—" : bytes(c.oldSize)}</td>
-                <td className="num muted">{c.status === "removed" ? "—" : bytes(c.newSize)}</td>
+                <td className="num muted">{c.status === "added" ? "" : bytes(c.oldSize)}</td>
+                <td className="num muted">{c.status === "removed" ? "" : bytes(c.newSize)}</td>
                 <td className="num strong">{c.delta === 0 ? <span className="muted">{t.history.unchanged}</span> : signedBytes(c.delta)}</td>
                 <td className="bar-col">
                   {c.delta !== 0 && (

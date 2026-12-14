@@ -1,17 +1,32 @@
-import { useMemo, useState } from "react";
-import { api, type CategoryId, type Mark, type Risk, type Rule, type SnapshotMeta, type Suggestions, type TrashItem, type TrashResult } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  type CategoryId,
+  type Mark,
+  type Risk,
+  type Rule,
+  type SnapshotMeta,
+  type Suggestions,
+  type TrashItem,
+  type TrashResult,
+} from "../api";
+import type { CleanIndex } from "../cleanable";
 import { bytes, date, dateTime } from "../format";
 import { t } from "../i18n";
 import { RiskBadge } from "./RiskBadge";
+import { CAT_SLOT, Icon, Squircle, hue } from "./Icon";
 
 type Match = Suggestions["matches"][number];
 
 interface Props {
   snapshot: SnapshotMeta;
   suggestions: Suggestions;
+  clean: CleanIndex;
   marks: Mark[];
   totalFreed: number;
   category: CategoryId | null;
+  /** 侧栏点过来的规则：展开并滚到它 */
+  focus: { id: string; n: number } | null;
   onCategory: (c: CategoryId | null) => void;
   onChanged: () => Promise<void>;
   onBrowse: (path: string) => void;
@@ -19,7 +34,7 @@ interface Props {
 
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
-export function CleanView({ snapshot, suggestions, marks, totalFreed, category, onCategory, onChanged, onBrowse }: Props) {
+export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, category, focus, onCategory, onChanged, onBrowse }: Props) {
   const [risk, setRisk] = useState<Risk | "all">("all");
   const [showIgnored, setShowIgnored] = useState(false);
   const [selected, setSelected] = useState<Map<string, TrashItem>>(new Map());
@@ -31,18 +46,11 @@ export function CleanView({ snapshot, suggestions, marks, totalFreed, category, 
   const marked = marks.filter((m) => m.status === "marked");
   const cleaned = marks.filter((m) => m.status === "cleaned").sort((a, b) => (b.cleanedAt ?? 0) - (a.cleanedAt ?? 0));
   const ignoredCount = suggestions.matches.filter((m) => m.mark === "ignored").length;
+  // 侧栏点过来时先取消风险筛选，免得要找的那项被筛掉
+  useEffect(() => {
+    if (focus) setRisk("all");
+  }, [focus]);
 
-  const totals = useMemo(() => {
-    let safe = 0;
-    let caution = 0;
-    for (const m of suggestions.matches) {
-      if (m.mark === "ignored") continue;
-      const r = rules.get(m.ruleId)!;
-      if (r.risk === "safe") safe += m.size;
-      if (r.risk === "caution") caution += m.size;
-    }
-    return { safe, caution };
-  }, [suggestions, rules]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Match[]>();
@@ -87,82 +95,93 @@ export function CleanView({ snapshot, suggestions, marks, totalFreed, category, 
   };
 
   const selectedSize = [...selected.values()].reduce((s, i) => s + i.size, 0);
+  const sel = bytes(selectedSize).split(" ");
+  // 两根条都按清空废纸篓后的可用空间画，看得出多了多少
+  const after = snapshot.volumeFree + selectedSize;
+  const w = (n: number) => `${after ? (n / after) * 100 : 0}%`;
   const okResults = results?.filter((r) => r.ok) ?? [];
   const failed = results?.filter((r) => !r.ok) ?? [];
 
   return (
     <div className="clean">
-      <section className="card clean-summary">
-        <div className="summary-tiles">
-          <div>
-            <RiskBadge risk="safe" /> <strong className="tile-value">{bytes(totals.safe)}</strong>
+      <div className="clean-list">
+        <h1 title={snapshot.finishedAt ? t.clean.staleNote(dateTime(snapshot.finishedAt)) : undefined}>{t.clean.title}</h1>
+        <dl className="figs">
+          <div className="st" style={{ "--h": "var(--good)" } as React.CSSProperties}>
+            <dt>{t.risk.safe}</dt>
+            <dd>{bytes(clean.safe)}</dd>
           </div>
-          <div>
-            <RiskBadge risk="caution" /> <strong className="tile-value">{bytes(totals.caution)}</strong>
+          <div className="st" style={{ "--h": "var(--warn)" } as React.CSSProperties}>
+            <dt>{t.risk.caution}</dt>
+            <dd>{bytes(clean.caution)}</dd>
           </div>
-          <div>
-            <span className="muted">{t.clean.freed}</span> <strong className="tile-value">{bytes(totalFreed)}</strong>
+          <div className="st" style={{ "--h": hue(6) } as React.CSSProperties}>
+            <dt>{t.clean.freed}</dt>
+            <dd>{bytes(totalFreed)}</dd>
           </div>
-        </div>
-        <p className="muted small">{t.clean.trashNote}</p>
-        {snapshot.finishedAt && <p className="muted small">{t.clean.staleNote(dateTime(snapshot.finishedAt))}</p>}
+        </dl>
         {suggestions.rulesError && (
           <div className="banner error">
             {t.clean.rulesError}
             {suggestions.rulesError}
           </div>
         )}
-      </section>
 
-      {results && (
-        <div className={`banner ${failed.length ? "error" : "info"}`}>
-          {okResults.length > 0 && (
-            <div>{t.clean.resultOk(okResults.length, bytes(okResults.reduce((s, r) => s + (sizeOf(r.path, suggestions, marks) ?? 0), 0)))}</div>
-          )}
-          {failed.length > 0 && (
-            <>
-              <div>{t.clean.resultFail(failed.length)}</div>
-              <ul className="result-list">
-                {failed.map((r) => (
-                  <li key={r.path}>
-                    <code>{r.path}</code> — {r.message}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <button className="link" onClick={() => setResults(null)}>
-            ✕
-          </button>
-        </div>
-      )}
-
-      <section className="card">
-        <h2>{t.clean.myMarks}</h2>
-        {marked.length === 0 ? (
-          <p className="muted">{t.clean.noMarks}</p>
-        ) : (
-          <table className="items">
-            <tbody>
-              {marked.map((m) => (
-                <MarkRow
-                  key={m.path}
-                  mark={m}
-                  checked={selected.has(m.path)}
-                  onCheck={(on) => toggle({ path: m.path, kind: m.kind, size: m.size, ruleId: m.ruleId ?? undefined }, on)}
-                  onUnmark={() => setMark({ ...m, ruleId: m.ruleId ?? undefined }, null)}
-                  onNote={(note) => setMark({ ...m, ruleId: m.ruleId ?? undefined }, "marked", note)}
-                  onBrowse={onBrowse}
-                />
-              ))}
-            </tbody>
-          </table>
+        {results && (
+          <div className={`banner ${failed.length ? "error" : "info"}`}>
+            <div>
+              {okResults.length > 0 && (
+                <div>{t.clean.resultOk(okResults.length, bytes(okResults.reduce((s, r) => s + (sizeOf(r.path, suggestions, marks) ?? 0), 0)))}</div>
+              )}
+              {failed.length > 0 && (
+                <>
+                  <div>{t.clean.resultFail(failed.length)}</div>
+                  <ul className="result-list">
+                    {failed.map((r) => (
+                      <li key={r.path}>
+                        <code>{r.path}</code> {r.message}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <button className="icon-btn" onClick={() => setResults(null)} aria-label={t.clean.dismiss}>
+              <Icon name="close" />
+            </button>
+          </div>
         )}
-      </section>
 
-      <section className="card">
-        <div className="section-head">
-          <h2>{t.clean.suggestions}</h2>
+        <section className="set">
+          <div className="set-h">
+            <h2>{t.clean.myMarks}</h2>
+            {marked.length > 0 && <b>{bytes(marked.reduce((s, m) => s + m.size, 0))}</b>}
+          </div>
+          {marked.length === 0 ? (
+            <p className="note">{t.clean.noMarks}</p>
+          ) : (
+            <table className="items">
+              <tbody>
+                {marked.map((m) => (
+                  <MarkRow
+                    key={m.path}
+                    mark={m}
+                    checked={selected.has(m.path)}
+                    onCheck={(on) => toggle({ path: m.path, kind: m.kind, size: m.size, ruleId: m.ruleId ?? undefined }, on)}
+                    onUnmark={() => setMark({ ...m, ruleId: m.ruleId ?? undefined }, null)}
+                    onNote={(note) => setMark({ ...m, ruleId: m.ruleId ?? undefined }, "marked", note)}
+                    onBrowse={onBrowse}
+                  />
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section className="set">
+          <div className="set-h">
+            <h2>{t.clean.suggestions}</h2>
+          </div>
           <div className="filters">
             {(["all", "safe", "caution", "danger"] as const).map((r) => (
               <button key={r} className={`chip ${risk === r ? "on" : ""}`} onClick={() => setRisk(r)}>
@@ -183,58 +202,86 @@ export function CleanView({ snapshot, suggestions, marks, totalFreed, category, 
               </button>
             )}
           </div>
-        </div>
-        {groups.length === 0 && <p className="muted">{t.clean.empty}</p>}
-        {groups.map((g) => (
-          <RuleGroup
-            key={g.rule.id}
-            rule={g.rule}
-            items={g.items}
-            total={g.total}
-            selected={selected}
-            onToggle={toggle}
-            onMark={setMark}
-            onBrowse={onBrowse}
-          />
-        ))}
-      </section>
+          {groups.length === 0 && <p className="note">{t.clean.empty}</p>}
+          <ul className="rules">
+            {groups.map((g) => (
+              <RuleGroup
+                key={g.rule.id}
+                rule={g.rule}
+                items={g.items}
+                total={g.total}
+                selected={selected}
+                focus={focus?.id === g.rule.id ? focus.n : 0}
+                onToggle={toggle}
+                onMark={setMark}
+                onBrowse={onBrowse}
+              />
+            ))}
+          </ul>
+        </section>
 
-      <section className="card">
-        <details>
-          <summary>
-            <h2 className="inline">{t.clean.history}</h2> <span className="muted">{bytes(totalFreed)}</span>
-          </summary>
-          {cleaned.length === 0 ? (
-            <p className="muted">{t.clean.noHistory}</p>
-          ) : (
-            <table className="items">
-              <tbody>
-                {cleaned.map((m) => (
-                  <tr key={m.path}>
-                    <td className="path-cell">
-                      <code>{m.path}</code>
-                    </td>
-                    <td className="num">{bytes(m.freed)}</td>
-                    <td className="num muted">{m.cleanedAt ? dateTime(m.cleanedAt) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <section className="set">
+          <details className="history-details">
+            <summary>
+              <h2>{t.clean.history}</h2>
+              <b>{bytes(totalFreed)}</b>
+            </summary>
+            {cleaned.length === 0 ? (
+              <p className="note">{t.clean.noHistory}</p>
+            ) : (
+              <table className="items">
+                <tbody>
+                  {cleaned.map((m) => (
+                    <tr key={m.path}>
+                      <td className="path-cell">
+                        <code>{m.path}</code>
+                      </td>
+                      <td className="num">{bytes(m.freed)}</td>
+                      <td className="num muted">{m.cleanedAt ? dateTime(m.cleanedAt) : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </details>
+        </section>
+      </div>
+
+      <aside className="clean-side">
+        <div className="panel">
+          <p className="p-l">{t.clean.selectedN(selected.size)}</p>
+          <p className="p-big">
+            {sel[0]}
+            <small>{sel[1]}</small>
+          </p>
+          <div className="ba">
+            <div>
+              <span>{t.clean.nowFree}</span>
+              <i>
+                <b style={{ width: w(snapshot.volumeFree) }} />
+              </i>
+              <em>{bytes(snapshot.volumeFree)}</em>
+            </div>
+            <div>
+              <span>{t.clean.afterFree}</span>
+              <i>
+                <b style={{ width: w(snapshot.volumeFree) }} />
+                <b className="plus" style={{ width: w(selectedSize) }} />
+              </i>
+              <em>{bytes(after)}</em>
+            </div>
+          </div>
+          <button className="primary white" disabled={selected.size === 0} onClick={() => setConfirming(true)}>
+            <Icon name="trash" size={15} />
+            {selected.size ? t.clean.trashN(selected.size) : t.clean.trashNone}
+          </button>
+          {selected.size > 0 && (
+            <button className="quiet" onClick={() => setSelected(new Map())}>
+              {t.clean.clearSelection}
+            </button>
           )}
-        </details>
-      </section>
-
-      {selected.size > 0 && (
-        <div className="selection-bar">
-          <span>{t.clean.selected(selected.size, bytes(selectedSize))}</span>
-          <button className="btn" onClick={() => setSelected(new Map())}>
-            {t.clean.clearSelection}
-          </button>
-          <button className="btn primary" onClick={() => setConfirming(true)}>
-            {t.clean.trash}
-          </button>
         </div>
-      )}
+      </aside>
 
       {confirming && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
@@ -249,12 +296,12 @@ export function CleanView({ snapshot, suggestions, marks, totalFreed, category, 
               ))}
               {selected.size > 12 && <li className="muted">{t.clean.confirmMore(selected.size - 12)}</li>}
             </ul>
-            <p className="muted small">{t.clean.trashNote}</p>
+            <p className="note">{t.clean.trashNote}</p>
             <div className="modal-actions">
-              <button className="btn" onClick={() => setConfirming(false)} disabled={working}>
+              <button className="ghost" onClick={() => setConfirming(false)} disabled={working}>
                 {t.clean.cancel}
               </button>
-              <button className="btn primary" onClick={runTrash} disabled={working} autoFocus>
+              <button className="primary" onClick={runTrash} disabled={working} autoFocus>
                 {working ? t.clean.working : t.clean.confirm}
               </button>
             </div>
@@ -275,7 +322,7 @@ function CommandBlock({ command }: { command: string }) {
     <div className="command">
       <code>{command}</code>
       <button
-        className="btn small"
+        className="ghost small"
         onClick={async () => {
           await navigator.clipboard.writeText(command);
           setCopied(true);
@@ -293,6 +340,7 @@ function RuleGroup({
   items,
   total,
   selected,
+  focus,
   onToggle,
   onMark,
   onBrowse,
@@ -301,11 +349,19 @@ function RuleGroup({
   items: Match[];
   total: number;
   selected: Map<string, TrashItem>;
+  /** 大于 0 时展开并滚到这里；每次侧栏点击都会变 */
+  focus: number;
   onToggle: (i: TrashItem, on: boolean) => void;
   onMark: (m: { path: string; kind: "dir" | "file"; size: number; ruleId?: string }, status: "marked" | "ignored" | null) => Promise<void>;
   onBrowse: (path: string) => void;
 }) {
-  const [open, setOpen] = useState(items.length <= 3);
+  const [open, setOpen] = useState(items.length <= 3 || focus > 0);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setOpen(true);
+    requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }, [focus]);
   const trashable = (m: Match) => rule.cleanup === "trash" && m.owned && m.mark !== "ignored";
   const selectable = items.filter(trashable);
   const allOn = selectable.length > 0 && selectable.every((m) => selected.has(m.path));
@@ -313,7 +369,7 @@ function RuleGroup({
   const toItem = (m: Match): TrashItem => ({ path: m.path, kind: m.kind, size: m.size, ruleId: m.ruleId });
 
   return (
-    <div className="rule-group">
+    <li ref={ref} className={`rule-group ${open ? "open" : ""}`}>
       <div className="rule-head">
         <input
           type="checkbox"
@@ -322,12 +378,17 @@ function RuleGroup({
           checked={allOn}
           onChange={(e) => selectable.forEach((m) => onToggle(toItem(m), e.target.checked))}
         />
+        <Squircle name={rule.category} color={hue(CAT_SLOT[rule.category])} size={32} />
         <button className="rule-title" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <span className="caret">{open ? "▾" : "▸"}</span>
-          <RiskBadge risk={rule.risk} />
-          <strong>{rule.name}</strong>
-          <span className="muted small">{t.categories[rule.category]}</span>
-          <span className="muted small">{t.clean.items(items.length)}</span>
+          <span className="rt-name">
+            <Icon name="chevron" size={12} className="caret" />
+            <b>{rule.name}</b>
+            <RiskBadge risk={rule.risk} />
+          </span>
+          <span className="rt-meta">
+            {t.categories[rule.category]}，{t.clean.items(items.length)}
+            {rule.cleanup === "command" ? `，${t.clean.byCommand}` : ""}
+          </span>
         </button>
         <strong className="rule-total">{bytes(total)}</strong>
       </div>
@@ -335,10 +396,7 @@ function RuleGroup({
         <div className="rule-body">
           {rule.description && <p className="small">{rule.description}</p>}
           {rule.cleanup === "command" && commands.length === 1 && (
-            <>
-              <p className="small muted">{t.clean.cleanupCommand}</p>
-              <CommandBlock command={commands[0]!} />
-            </>
+            <CommandBlock command={commands[0]!} />
           )}
           {rule.cleanup === "none" && <p className="small muted">{t.clean.cleanupNone}</p>}
           {rule.hint && <p className="small muted">{rule.hint}</p>}
@@ -376,14 +434,14 @@ function RuleGroup({
                         title={m.mark === "marked" ? t.mark.unmark : t.mark.mark}
                         onClick={() => onMark(toItem(m), m.mark === "marked" ? null : "marked")}
                       >
-                        {m.mark === "marked" ? "★" : "☆"}
+                        <Icon name={m.mark === "marked" ? "marked" : "mark"} />
                       </button>
                     )}
                     <button className="link small" onClick={() => onMark(toItem(m), m.mark === "ignored" ? null : "ignored")}>
                       {m.mark === "ignored" ? t.mark.unignore : t.mark.ignore}
                     </button>
                     <button className="link small" onClick={() => api.reveal(m.path)}>
-                      Finder
+                      {t.mark.reveal}
                     </button>
                   </td>
                 </tr>
@@ -392,7 +450,7 @@ function RuleGroup({
           </table>
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -438,7 +496,7 @@ function MarkRow({
             onKeyDown={(e) => e.key === "Enter" && save()}
           />
         ) : (
-          mark.note && <div className="note muted small">📝 {mark.note}</div>
+          mark.note && <div className="mark-note">{mark.note}</div>
         )}
       </td>
       <td className="num muted">{date(mark.updatedAt)}</td>
@@ -451,7 +509,7 @@ function MarkRow({
           {t.mark.unmark}
         </button>
         <button className="link small" onClick={() => api.reveal(mark.path)}>
-          Finder
+          {t.mark.reveal}
         </button>
       </td>
     </tr>

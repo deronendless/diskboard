@@ -452,8 +452,10 @@ export class SnapshotReader {
     return r ? dirRow(r) : null;
   }
 
-  children(id: number, limit = 1000): DirRow[] {
-    return (this.db.query("SELECT * FROM dirs WHERE parent_id = ? ORDER BY size DESC LIMIT ?").all(id, limit) as any[]).map(dirRow);
+  children(id: number, limit = 1000, minSize = 0): DirRow[] {
+    return (
+      this.db.query("SELECT * FROM dirs WHERE parent_id = ? AND size >= ? ORDER BY size DESC LIMIT ?").all(id, minSize, limit) as any[]
+    ).map(dirRow);
   }
 
   files(dirId: number, limit = 100): FileRow[] {
@@ -509,6 +511,7 @@ export class SnapshotReader {
     const rootId = this.meta.rootId;
     if (rootId == null) return null;
     const root = this.meta.displayRoot.replace(/\/$/, "");
+    if (displayPath === "/") return this.dir(rootId); // 前端用 / 表示扫描根
     let rel = displayPath;
     if (root && root !== "/") {
       if (displayPath !== root && !displayPath.startsWith(root + "/")) return null;

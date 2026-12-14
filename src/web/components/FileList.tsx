@@ -1,5 +1,6 @@
 import type { MarkInput, NodeView } from "../api";
 import { RiskBadge } from "./RiskBadge";
+import { Icon } from "./Icon";
 import { bytes, date } from "../format";
 import { t } from "../i18n";
 
@@ -30,12 +31,12 @@ export function FileList({ view, onMark }: { view: NodeView; onMark: (m: MarkInp
                       })
                     }
                   >
-                    {f.mark === "marked" ? "★" : "☆"}
+                    <Icon name={f.mark === "marked" ? "marked" : "mark"} />
                   </button>
                 )}
               </span>
               <span className="name" title={f.name}>
-                📄 {f.name}
+                {f.name}
                 {f.rule && (
                   <span className="rule-chip">
                     <RiskBadge risk={f.rule.risk} compact />

@@ -59,6 +59,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export interface AppState {
+  version: string;
   volume: VolumeInfo;
   scanRoot: string;
   scan: RunningScan | null;
@@ -111,13 +112,16 @@ export const api = {
   cancelScan: () => request<{ ok: true }>("/api/scan/cancel", { method: "POST" }),
   node: (snapshot: number, path: string) =>
     request<NodeView>(`/api/snapshots/${snapshot}/node?path=${encodeURIComponent(path)}`),
-  tree: (snapshot: number, id: number) => request<TreeNode>(`/api/snapshots/${snapshot}/tree?id=${id}&depth=2&limit=${TREE_LIMIT}`),
+  /** 层带用的四层目录树，只取占比不小于 0.2% 的目录 */
+  tree: (snapshot: number, id: number) =>
+    request<TreeNode>(`/api/snapshots/${snapshot}/tree?id=${id}&depth=4&limit=${TREE_LIMIT}&minShare=0.002`),
   suggestions: (snapshot: number) => request<Suggestions>(`/api/snapshots/${snapshot}/suggestions`),
   marks: () => request<{ marks: Mark[]; totalFreed: number }>("/api/marks"),
   setMark: (m: MarkInput) => request<{ ok: true }>("/api/marks", { method: "POST", body: JSON.stringify(m) }),
   trash: (items: TrashItem[]) =>
     request<{ results: TrashResult[]; totalFreed: number }>("/api/trash", { method: "POST", body: JSON.stringify({ items }) }),
   reveal: (path: string) => request<{ ok: true }>("/api/reveal", { method: "POST", body: JSON.stringify({ path }) }),
+  shutdown: () => request<{ ok: true }>("/api/shutdown", { method: "POST" }),
   pin: (id: number, pinned: boolean) =>
     request<{ ok: true }>(`/api/snapshots/${id}/pin`, { method: "POST", body: JSON.stringify({ pinned }) }),
   deleteSnapshot: (id: number) => request<{ ok: true }>(`/api/snapshots/${id}/delete`, { method: "POST" }),
