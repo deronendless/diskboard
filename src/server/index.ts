@@ -1,12 +1,13 @@
 /**
  * diskboard 后端入口：只监听 127.0.0.1，所有 /api 请求校验 token 和 Host。
  */
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import index from "../web/index.html";
 import pkg from "../../package.json";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstance } from "./instance";
+import { DEMO_HOME, seedDemo } from "./demo";
 import { diffChildren, hotspots } from "./diff";
 import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
 import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
@@ -15,12 +16,17 @@ import { Store, type DirRow, type FileRow, type MarkStatus, type SnapshotReader 
 import { defaultScanRoot, volumeInfo } from "./volume";
 
 const dev = process.argv.includes("--dev");
-const dataDir = process.env.DISKBOARD_DATA ?? join(homedir(), "Library/Application Support/diskboard");
+/** 演示模式：用虚构数据，不扫描、不动任何文件 */
+const demo = !!process.env.DISKBOARD_DEMO;
+const dataDir = demo
+  ? join(tmpdir(), "diskboard-demo")
+  : (process.env.DISKBOARD_DATA ?? join(homedir(), "Library/Application Support/diskboard"));
 const token = process.env.DISKBOARD_TOKEN ?? crypto.randomUUID().replaceAll("-", "");
 const openBrowser = (url: string) => {
   if (!process.env.DISKBOARD_NO_OPEN) Bun.spawn(["open", url]);
 };
 
+if (demo) rmSync(dataDir, { recursive: true, force: true }); // 每次启动都重新生成演示数据
 mkdirSync(dataDir, { recursive: true });
 if (inAppBundle()) logToFile(join(dataDir, "diskboard.log"));
 
@@ -35,6 +41,8 @@ if (running) {
 const store = new Store(dataDir);
 const scans = new ScanManager(store, defaultScanRoot(), () => store.reconcileMarks((p) => existsSync(p)));
 const uid = process.getuid?.() ?? -1;
+if (demo) seedDemo(store);
+const demoOff = () => fail(403, "演示模式下不能执行这个操作");
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -71,7 +79,7 @@ function evaluationFor(r: SnapshotReader): Evaluation {
   let ev = evalCache.get(key);
   if (!ev) {
     const t0 = Date.now();
-    ev = evaluate(r, rules, defaultContext());
+    ev = evaluate(r, rules, demo ? { home: DEMO_HOME, now: Date.now(), uid, stat: () => ({ uid }) } : defaultContext());
     console.log(`规则求值：快照 ${r.meta.id}，${ev.matches.length} 条建议，用时 ${Date.now() - t0}ms`);
     evalCache.clear();
     evalCache.set(key, ev);
@@ -127,9 +135,15 @@ const server = Bun.serve({
     "/api/state": {
       GET: api(() => {
         const { scanRoot } = defaultScanRoot();
+        const latest = store.latestDone();
+        const volume =
+          demo && latest
+            ? { total: latest.volumeTotal, used: latest.volumeUsed, free: latest.volumeFree, localSnapshots: 0 }
+            : volumeInfo(scanRoot);
         return json({
           version: pkg.version,
-          volume: volumeInfo(scanRoot),
+          demo,
+          volume,
           scanRoot,
           scan: scans.running,
           latest: store.latestDone(),
@@ -140,6 +154,7 @@ const server = Bun.serve({
 
     "/api/scan": {
       POST: api(() => {
+        if (demo) return demoOff();
         if (scans.running) return fail(409, "已有扫描在进行");
         return json(scans.start());
       }),
@@ -291,6 +306,7 @@ const server = Bun.serve({
 
     "/api/trash": {
       POST: api(async (req) => {
+        if (demo) return demoOff();
         const b = (await req.json().catch(() => null)) as { items?: Array<{ path: string; kind?: "dir" | "file"; size?: number; ruleId?: string }> } | null;
         const items = b?.items ?? [];
         if (items.length === 0 || items.length > 500) return fail(400, "需要 1–500 个路径");
@@ -311,6 +327,7 @@ const server = Bun.serve({
 
     "/api/reveal": {
       POST: api(async (req) => {
+        if (demo) return demoOff();
         const b = (await req.json().catch(() => null)) as { path?: string } | null;
         if (!b?.path || !b.path.startsWith("/") || !existsSync(b.path)) return fail(404, "路径不存在");
         reveal(b.path);
@@ -350,5 +367,5 @@ process.on("SIGTERM", shutdown);
 
 const url = urlOf({ port, token });
 console.log(`diskboard ${pkg.version} 已启动：${url}`);
-console.log(`数据目录：${dataDir}`);
+console.log(demo ? "演示模式：数据是虚构的，不会扫描或移动任何文件" : `数据目录：${dataDir}`);
 openBrowser(url);

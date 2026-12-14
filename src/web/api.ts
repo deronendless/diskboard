@@ -60,6 +60,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export interface AppState {
   version: string;
+  demo: boolean;
   volume: VolumeInfo;
   scanRoot: string;
   scan: RunningScan | null;
