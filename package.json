@@ -1,16 +1,36 @@
 {
   "name": "diskboard",
   "version": "0.1.0",
+  "description": "A local disk-usage dashboard for macOS: see where your space went and safely clean what you don't need.",
+  "license": "MIT",
+  "author": "deronendless",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deronendless/diskboard.git"
+  },
+  "homepage": "https://github.com/deronendless/diskboard",
+  "bugs": {
+    "url": "https://github.com/deronendless/diskboard/issues"
+  },
+  "keywords": [
+    "macos",
+    "disk-usage",
+    "disk-cleaner",
+    "dashboard",
+    "bun",
+    "react"
+  ],
+  "os": [
+    "darwin"
+  ],
   "type": "module",
   "private": true,
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/d3-hierarchy": "^3.1.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0"
   },
   "dependencies": {
-    "d3-hierarchy": "^3.1.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "yaml": "^2.9.1"
@@ -18,6 +38,7 @@
   "scripts": {
     "start": "bun src/server/index.ts",
     "dev": "bun --hot src/server/index.ts --dev",
+    "demo": "DISKBOARD_DEMO=1 bun src/server/index.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts"

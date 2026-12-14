@@ -1,0 +1,39 @@
+name: Bug 报告 / Bug report
+description: 有地方不对 / Something doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 做了什么、期望什么、实际看到什么。截图请先遮住不想公开的路径。/ Steps, expected and actual result. Please blur private paths in screenshots.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: diskboard 版本 / Version
+      placeholder: "0.1.0（鼠标停在侧栏「退出」上能看到 / hover the Quit button in the sidebar）"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本和芯片 / macOS version and chip
+      placeholder: "macOS 15.2, Apple M2"
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: 运行方式 / How do you run it
+      options:
+        - Diskboard.app
+        - bun run start
+        - bun run demo
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志 / Log
+      description: App 模式的日志在 ~/Library/Application Support/diskboard/diskboard.log / App log location
+      render: text

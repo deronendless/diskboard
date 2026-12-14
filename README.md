@@ -1,80 +1,117 @@
 # diskboard
 
-macOS 本地磁盘看板：看清整个数据卷的目录和文件占用，标记并安全清理不需要的内容。需求见 [SPEC.md](SPEC.md)。
+A local disk-usage dashboard for macOS. Scan your whole data volume, see where the space went, and safely clean what you don't need.
 
-## 使用
+[中文说明](README.zh-CN.md)
 
-### 方式一：打包成 App（推荐）
+![Disk view](docs/disk.png)
 
-```bash
-bun install
-bun run build
-```
+> The interface is currently in **Chinese only**. An English UI is planned; all strings live in [`src/web/i18n.ts`](src/web/i18n.ts).
 
-产物在 `dist/`：
+## Features
 
-| 文件 | 说明 |
+- **Whole-volume scan.** Measures real disk usage (`st_blocks × 512`, the same as `du`). Hard links are counted once, other volumes are skipped and symlinks are not followed.
+- **Layered band chart.** Each top-level folder gets its own color and its subfolders inherit it. The darker part of a cell is the space you can reclaim. Click a cell to drill down.
+- **Cleanup suggestions from rules.** Built-in YAML rules cover Xcode, simulators, Docker, package-manager caches, stale `node_modules`, Ollama models, logs, old installers and more. Each item is rated *safe*, *check first* or *don't delete directly*.
+- **History.** Every scan is a snapshot. You can compare any two, find the folders that grew, and drill down level by level.
+- **Light and dark mode.**
+
+| Cleanup | History |
 |---|---|
-| `Diskboard.app` | 双击启动，自动在浏览器打开看板；没有 Dock 图标，在网页左侧栏底部点「退出」关闭 |
-| `diskboard` | 同样的程序，单个可执行文件，适合在终端里运行 |
-| `Diskboard-<版本>-macos-<架构>.zip` | 用于发给别人 |
+| ![Cleanup view](docs/clean.png) | ![History view](docs/history.png) |
 
-把 `Diskboard.app` 拖进「应用程序」，然后在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里加入它，扫描就能读到受保护的目录。
+## Safety
 
-- 重复打开 App 不会启动第二个实例，而是打开已在运行的那个
-- App 模式下的日志在 `~/Library/Application Support/diskboard/diskboard.log`
-- 签名是 ad-hoc 的：**每次重新打包后需要在「完全磁盘访问权限」里重新勾选一次**；别人第一次打开需要右键 →「打开」
+diskboard is built to be hard to misuse:
 
-### 方式二：直接运行源码
+- **Never deletes permanently.** Cleaning only moves items to the Trash with the system's `/usr/bin/trash`, so *Put Back* still works.
+- **Official commands where they exist.** For items such as Docker images or simulator runtimes, it shows the official command (`docker system prune`, `xcrun simctl …`) instead of touching files.
+- **Protected paths are refused.** Key folders such as `/System`, `/Applications`, your home folder and its standard subfolders can never be moved as a whole. Neither can anything covered by a "danger" rule, diskboard's own data, or files you don't own.
+- **Local only.** The server listens on `127.0.0.1`. Every API request must carry a random per-launch token and a local `Host` header.
+- **No network access, no telemetry.**
+
+## Install
+
+### Download the app
+
+1. Download `Diskboard-<version>-macos-<arch>.zip` from [Releases](https://github.com/deronendless/diskboard/releases). Use `arm64` for Apple Silicon and `x64` for Intel.
+2. Unzip it and move `Diskboard.app` to `/Applications`.
+3. The app is not notarized, so macOS blocks the first launch. Allow it in either of these ways:
+   - Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   - Run this in Terminal:
+
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Diskboard.app
+     ```
+4. Add `Diskboard.app` under **System Settings → Privacy & Security → Full Disk Access**. Without it, protected folders show up as "no permission".
+
+The app has no Dock icon. It opens the dashboard in your browser, and you quit it from the sidebar. Opening it again brings back the running instance.
+
+### Run from source
+
+Requires [Bun](https://bun.sh) 1.3 or later and macOS 13 or later.
 
 ```bash
+git clone https://github.com/deronendless/diskboard.git
+cd diskboard
 bun install
 bun run start
 ```
 
-启动后会自动在浏览器打开带访问令牌的网址。服务只监听 `127.0.0.1`。
-此时需要给运行它的终端开「完全磁盘访问权限」，否则部分目录会显示为「无权限」。
+To scan protected folders, give your terminal app Full Disk Access.
 
-## 清理规则
+### Try it without scanning
 
-内置规则在 [src/server/default-rules.yaml](src/server/default-rules.yaml)，文件开头有字段说明。
-要增改规则，在数据目录新建 `rules.yaml`（默认 `~/Library/Application Support/diskboard/rules.yaml`），格式相同：
+```bash
+bun run demo
+```
+
+Demo mode loads a made-up disk (`/Users/demo`) with two snapshots a week apart. It never scans and never touches any file. The screenshots above were taken this way.
+
+## Custom rules
+
+The built-in rules are in [`src/server/default-rules.yaml`](src/server/default-rules.yaml); the header of that file documents every field. To add, override or disable rules, create `~/Library/Application Support/diskboard/rules.yaml`:
 
 ```yaml
 rules:
-  # 新增一条
+  # Add a rule
   - id: my-build-output
     name: 项目构建产物
     category: dev
     risk: safe
-    description: 各项目的 dist 目录，重新构建即可恢复。
+    description: dist folders in my projects; rebuild to restore.
     paths: [~/Workspace/*/dist]
     minSize: 50MB
     cleanup: trash
-  # 关闭一条内置规则
+  # Turn off a built-in rule
   - id: big-stale-files
     disabled: true
 ```
 
-id 相同的规则会覆盖内置规则。保存后刷新页面即可生效。
+A rule with the same `id` as a built-in one replaces it. Reload the page to apply changes.
 
-diskboard 只会「移到废纸篓」，不做永久删除；受保护目录、危险规则覆盖的目录和不属于当前用户的文件一律拒绝。
-
-## 开发
+## Development
 
 ```bash
-bun run dev        # 热更新
-bun test           # 单元测试
-bun run typecheck  # 类型检查
-bun run build      # 打包到 dist/
+bun run dev        # hot reload
+bun test           # unit tests
+bun run typecheck  # tsc --noEmit
+bun run build      # build dist/diskboard, dist/Diskboard.app and a zip
 ```
 
-环境变量：
+The stack is Bun (`Bun.serve`, `bun:sqlite`, HTML imports) and React 19, with no other build tooling. [SPEC.md](SPEC.md) describes the design decisions (in Chinese).
 
-| 变量 | 作用 | 默认 |
+| Environment variable | Purpose | Default |
 |---|---|---|
-| `DISKBOARD_DATA` | 数据目录 | `~/Library/Application Support/diskboard` |
-| `DISKBOARD_PORT` | 端口 | 随机空闲端口 |
-| `DISKBOARD_TOKEN` | 访问令牌 | 每次启动随机生成 |
-| `DISKBOARD_NO_OPEN` | 设为任意值则不自动打开浏览器 | — |
-| `DISKBOARD_SCAN_ROOT` | 只扫描这个目录（用于测试） | 整个数据卷 |
+| `DISKBOARD_DATA` | Data directory | `~/Library/Application Support/diskboard` |
+| `DISKBOARD_PORT` | Port | random free port |
+| `DISKBOARD_TOKEN` | Access token | random per launch |
+| `DISKBOARD_NO_OPEN` | Don't open the browser | — |
+| `DISKBOARD_SCAN_ROOT` | Scan only this folder | the whole data volume |
+| `DISKBOARD_DEMO` | Demo mode with made-up data | — |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Suggestions for new cleanup rules are especially welcome.
+
+## License
+
+[MIT](LICENSE)

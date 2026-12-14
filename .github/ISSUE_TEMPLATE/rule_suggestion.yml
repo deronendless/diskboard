@@ -1,0 +1,37 @@
+name: 规则建议 / Rule suggestion
+description: 建议新增或修改一条清理规则 / Suggest a new or changed cleanup rule
+labels: [rule]
+body:
+  - type: input
+    id: paths
+    attributes:
+      label: 路径 / Paths
+      placeholder: "~/Library/Caches/Foo, ~/.foo/cache"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 这是什么，删了会怎样 / What is it, and what happens if it's removed
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: 建议的风险等级 / Suggested risk
+      options:
+        - safe（放心清）
+        - caution（先确认）
+        - danger（别直接删）
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: 官方清理命令（如果有）/ Official cleanup command, if any
+      placeholder: "foo cache clean"
+  - type: input
+    id: size
+    attributes:
+      label: 你机器上它有多大 / How big is it on your machine
+      placeholder: "12 GB"
