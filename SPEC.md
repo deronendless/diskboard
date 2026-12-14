@@ -91,6 +91,8 @@ macOS 本地磁盘看板：看清整个磁盘的目录和文件占用，标记�
   - `dist/diskboard`：`bun build --compile` 的单个可执行文件，前端资源和内置规则都打在里面
   - `dist/Diskboard.app`：上面的可执行文件加 Info.plist 和图标；`LSUIElement` 不显示 Dock 图标；ad-hoc 签名
   - `dist/Diskboard-<版本>-macos-<架构>.zip`
+  - `--arch=arm64|x64` 指定架构，默认本机；Apple 芯片上可以交叉编译 Intel 版
+- 发布：推送 `v*` 标签后，GitHub Actions 打出 arm64 和 x64 两个 zip，各跑一遍 `scripts/smoke.sh`（演示模式冒烟测试），连同 SHA256 一起传到 Release
 - 单实例：数据目录的 `server.json`（权限 0600）记录 pid、端口和 token；再次启动时如果实例还活着，就打开它的网址后退出
 - 退出：侧栏底部的「退出」调用 `/api/shutdown`，取消扫描、清理 `server.json` 后结束进程；也响应 SIGINT/SIGTERM
 - 从 `.app` 启动时没有终端，输出写进数据目录的 `diskboard.log`（超过 5MB 清空）

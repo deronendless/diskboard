@@ -4,8 +4,8 @@
  *   dist/Diskboard.app                     macOS 应用（双击启动，不显示 Dock 图标，在网页上退出）
  *   dist/Diskboard-<版本>-macos-<架构>.zip  用于分发的压缩包
  *
- * 用法：bun run build
- * 签名用 ad-hoc（codesign -s -），没有开发者证书时别人首次打开需要右键「打开」。
+ * 用法：bun run build [--arch=arm64|x64]（默认本机架构，可以在 Apple 芯片上交叉编译 Intel 版）
+ * 签名用 ad-hoc（codesign -s -），没有公证，别人首次打开要在「隐私与安全性」里点「仍要打开」。
  */
 import { $ } from "bun";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +16,9 @@ import pkg from "../package.json";
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const version = pkg.version;
-const cpu = arch() === "arm64" ? "arm64" : "x64";
+const archArg = process.argv.find((a) => a.startsWith("--arch="))?.slice("--arch=".length);
+if (archArg && archArg !== "arm64" && archArg !== "x64") throw new Error(`不支持的架构：${archArg}，只能是 arm64 或 x64`);
+const cpu = archArg ?? (arch() === "arm64" ? "arm64" : "x64");
 const target = cpu === "arm64" ? "bun-darwin-arm64" : "bun-darwin-x64";
 
 rmSync(dist, { recursive: true, force: true });
@@ -41,7 +43,7 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <dict>
   <key>CFBundleName</key><string>Diskboard</string>
   <key>CFBundleDisplayName</key><string>Diskboard</string>
-  <key>CFBundleIdentifier</key><string>local.diskboard</string>
+  <key>CFBundleIdentifier</key><string>io.github.deronendless.diskboard</string>
   <key>CFBundleVersion</key><string>${version}</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleExecutable</key><string>diskboard</string>
