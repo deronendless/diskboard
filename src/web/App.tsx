@@ -10,7 +10,8 @@ import {
   type Suggestions,
   type TreeNode,
 } from "./api";
-import { t } from "./i18n";
+import { lang, ruleText, setLang, t } from "./i18n";
+import type { ErrorCode } from "../server/errors";
 import logo from "./favicon.svg";
 import { ScanBar } from "./components/ScanBar";
 import { DiskView } from "./components/DiskView";
@@ -42,6 +43,13 @@ function useRoute(): [Route, (r: Route) => void] {
   return [route, go];
 }
 
+/** 把接口错误转成当前语言的提示 */
+function errorText(e: unknown): string {
+  if (!(e instanceof ApiError)) return t.error.generic + String(e);
+  if (e.status === 401) return t.error.token;
+  return t.error.generic + (t.errors[e.code as ErrorCode] ?? e.code);
+}
+
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +79,7 @@ export function App() {
       setState(await api.state());
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? t.error.token : t.error.generic + String(e));
+      setError(errorText(e));
     }
   }, []);
 
@@ -128,8 +136,10 @@ export function App() {
   const startScan = async () => {
     try {
       await api.startScan();
-    } finally {
       await refresh();
+    } catch (e) {
+      await refresh();
+      setError(errorText(e));
     }
   };
   const cancelScan = async () => {
@@ -172,7 +182,7 @@ export function App() {
           {t.appName}
         </span>
         {state?.latest && (
-          <nav className="nav" aria-label="视图">
+          <nav className="nav" aria-label={t.a11y.nav}>
             <button className={route.tab === "browse" ? "on" : ""} onClick={() => openPath(lastPath)}>
               <Icon name="disk" />
               {t.tabs.browse}
@@ -195,7 +205,7 @@ export function App() {
               {pins.map((g) => (
                 <li key={g.rule.id}>
                   <button
-                    title={`${g.rule.name} · ${t.risk[g.rule.risk]}`}
+                    title={`${ruleText(g.rule).name} · ${t.risk[g.rule.risk]}`}
                     onClick={() => {
                       setCategory(null);
                       setFocus((f) => ({ id: g.rule.id, n: (f?.n ?? 0) + 1 }));
@@ -203,7 +213,7 @@ export function App() {
                     }}
                   >
                     <Squircle name={g.rule.category} color={hue(CAT_SLOT[g.rule.category])} size={22} />
-                    <span className="pn">{g.rule.name}</span>
+                    <span className="pn">{ruleText(g.rule).name}</span>
                     <b>{bytes(g.total)}</b>
                   </button>
                 </li>
@@ -225,9 +235,14 @@ export function App() {
             </>
           )}
           {state && <ScanBar state={state} onStart={startScan} onCancel={cancelScan} />}
-          <button className="quit" onClick={quit} title={state ? `diskboard ${state.version}` : undefined}>
-            {t.app.quit}
-          </button>
+          <div className="rail-foot">
+            <button className="quit" onClick={quit} title={state ? `diskboard ${state.version}` : undefined}>
+              {t.app.quit}
+            </button>
+            <button className="quit" onClick={() => setLang(lang === "en" ? "zh" : "en")} title={t.lang.switchTip}>
+              {t.lang.switchTo}
+            </button>
+          </div>
         </div>
       </aside>
 

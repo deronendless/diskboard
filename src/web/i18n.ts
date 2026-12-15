@@ -1,6 +1,26 @@
-/** 界面文案集中在这里，以后加英文只需再写一份同结构的对象 */
+/**
+ * 界面文案：zh 和 en 两份同结构的对象。
+ * 语言在页面加载时确定（手动选择存在 localStorage，否则看浏览器语言），切换语言会刷新页面。
+ */
+import type { ErrorCode, TrashRefusal } from "../server/errors";
+
+export type Lang = "zh" | "en";
+
 export const zh = {
   appName: "diskboard",
+  lang: { switchTo: "English", switchTip: "Switch to English" },
+  a11y: { breadcrumb: "当前位置", nav: "视图" },
+  punct: { comma: "，", paren: (s: string) => `（${s}）` },
+  time: {
+    s: (s: number) => `${s} 秒`,
+    ms: (m: number, s: number) => `${m} 分 ${s} 秒`,
+    h: (h: number) => `${h} 小时`,
+    hm: (h: number, m: number) => `${h} 小时 ${m} 分`,
+    d: (d: number) => `${d} 天`,
+    dh: (d: number, h: number) => `${d} 天 ${h} 小时`,
+    md: (m: number, d: number) => `${m}月${d}日`,
+    ymd: (y: number, m: number, d: number) => `${y}年${m}月${d}日`,
+  },
   scan: {
     start: "开始扫描",
     rescan: "重新扫描",
@@ -14,6 +34,7 @@ export const zh = {
     lastScanAt: (time: string, took: string) => `${time} 扫描，用时 ${took}`,
     lastScanShort: (day: string) => `${day}扫描`,
     duration: "耗时",
+    indexing: "正在建立索引…",
   },
   empty: {
     title: "还没有扫描结果",
@@ -203,7 +224,7 @@ export const zh = {
     working: "正在移动…",
     resultOk: (n: number, s: string) => `已把 ${n} 项（${s}）移到废纸篓`,
     resultFail: (n: number) => `${n} 项没有移动：`,
-    rulesError: "规则文件有误：",
+    rulesError: "用户规则有误，已只使用内置规则：",
     empty: "这个筛选条件下没有建议",
   },
   app: {
@@ -216,6 +237,306 @@ export const zh = {
     token: "访问令牌无效。请用终端里打印的网址重新打开 diskboard。",
     generic: "出错了：",
   },
+  errors: {
+    host: "请求来源不被允许",
+    token: "访问令牌无效",
+    demo: "演示模式下不能执行这个操作",
+    "not-found": "要找的内容不存在，可能已经被删除",
+    "scan-running": "已有扫描在进行",
+    "scan-in-progress": "这次扫描还在进行",
+    "bad-request": "请求无效",
+  } satisfies Record<ErrorCode, string>,
+  refusal: {
+    relative: "必须是绝对路径",
+    protected: "受保护的目录，不能整体移走",
+    unnormalized: "路径不规范",
+    "own-data": "diskboard 自己的数据目录",
+    danger: "属于标记为危险的规则，只展示不清理",
+    missing: "路径不存在",
+    "not-owned": "不属于当前用户，请在 Finder 中手动处理（需要管理员密码）",
+    "trash-failed": "移到废纸篓失败",
+  } satisfies Record<TrashRefusal, string>,
 };
 
-export const t = zh;
+export type Strings = typeof zh;
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const en: Strings = {
+  appName: "diskboard",
+  lang: { switchTo: "中文", switchTip: "切换到中文" },
+  a11y: { breadcrumb: "Current location", nav: "Views" },
+  punct: { comma: ", ", paren: (s) => ` (${s})` },
+  time: {
+    s: (s) => `${s} s`,
+    ms: (m, s) => `${m} min ${s} s`,
+    h: (h) => `${h} ${plural(h, "hour", "hours")}`,
+    hm: (h, m) => `${h} h ${m} min`,
+    d: (d) => `${d} ${plural(d, "day", "days")}`,
+    dh: (d, h) => `${d} ${plural(d, "day", "days")} ${h} h`,
+    md: (m, d) => `${MONTHS[m - 1]} ${d}`,
+    ymd: (y, m, d) => `${MONTHS[m - 1]} ${d}, ${y}`,
+  },
+  scan: {
+    start: "Start scan",
+    rescan: "Rescan",
+    cancel: "Cancel scan",
+    running: "Scanning",
+    files: "Files",
+    dirs: "Folders",
+    scanned: "Scanned",
+    elapsed: "Time",
+    lastScan: "Last scan",
+    lastScanAt: (time, took) => `Scanned ${time}, took ${took}`,
+    lastScanShort: (day) => `Scanned ${day}`,
+    duration: "Duration",
+    indexing: "Building index…",
+  },
+  empty: {
+    title: "No scan yet",
+    body: "Click Start scan to measure the whole data volume. It takes a few minutes.",
+    fdaTitle: "Turn on Full Disk Access first",
+    fdaBody:
+      "Open System Settings → Privacy & Security → Full Disk Access, add the terminal (or app) that runs diskboard and restart it. Otherwise folders such as Mail, Safari and other apps' containers show as \"No permission\".",
+  },
+  overview: {
+    title: "Disk overview",
+    total: "Container capacity",
+    scanned: "Scanned",
+    unaccounted: "Not counted",
+    otherVolumes: "System and other APFS volumes",
+    free: "Free",
+    filesCount: (n) => `${n} files`,
+    dirsCount: (n) => `${n} folders`,
+    unaccountedHint: "Used space on the data volume that the scan couldn't count. Possible reasons:",
+    deniedDirs: (n) => `${n.toLocaleString("en-US")} ${plural(n, "folder", "folders")} couldn't be read`,
+    localSnapshots: (n) => `${n} APFS local ${plural(n, "snapshot", "snapshots")}`,
+    noLocalSnapshots: "No APFS local snapshots",
+    showDenied: (n) => `Show folders without permission (${n.toLocaleString("en-US")})`,
+    deniedFix:
+      "These folders aren't counted. Add the terminal that runs diskboard under System Settings → Privacy & Security → Full Disk Access, restart it and scan again to read most of them.",
+    systemProtected: "System-protected folders, purgeable space and APFS metadata",
+    cloneNote: "APFS clones are counted more than once, so the scanned total can be slightly higher than the real one.",
+  },
+  table: {
+    name: "Name",
+    size: "Size",
+    share: "Share",
+    files: "Files",
+    mtime: "Modified",
+    apparent: "Logical size",
+    denied: "No permission",
+    unknownSize: "Size unknown",
+    apparentTip: (s) => `Logical size ${s}`,
+    loose: "(files in this folder)",
+    largestFiles: "Largest files here",
+    noFiles: "No files of 1 MB or more here",
+    back: "Up one level",
+  },
+  tabs: {
+    browse: "Disk",
+    clean: "Clean",
+    history: "History",
+  },
+  rail: {
+    pins: "Cleanable",
+    free: "Free",
+    of: (total) => `/ ${total}`,
+  },
+  disk: {
+    root: "Disk",
+    canFree: "You can free up",
+    noneFound: "Nothing to clean",
+    used: "Used",
+    free: "Free",
+    safe: "Safe to clean",
+    ofTotal: (total) => `of ${total}`,
+    legend: "The darker part of each color can be cleaned",
+    inside: (name) => `Inside ${name}`,
+    picks: "Clean these first",
+    picksMore: "All suggestions",
+    where: "Where the space goes",
+    uncounted: (s) => `${s} more not counted`,
+    uncountedBody: (unread, other) => `${unread} couldn't be read and ${other} is in the system and other APFS volumes. Possible reasons:`,
+  },
+  bands: {
+    share: (p) => `${p} of this level`,
+    cleanable: (s) => `${s} cleanable`,
+    aria: (name) => `Space used in ${name}, by level`,
+    up: "Click to go up a level",
+    upShort: "Up a level",
+  },
+  history: {
+    title: "Scan history",
+    headline: (delta, span) => `Used space changed by ${delta} in ${span}`,
+    fromTo: (a, b, d) => `${a} to ${b}, ${d}`,
+    fromToShort: (a, b) => `${a} to ${b}`,
+    snapshots: "Scans",
+    keepNote: "The last 10 scans are kept automatically. Pinned scans are never removed.",
+    time: "Scanned at",
+    duration: "Duration",
+    scanned: "Scanned",
+    files: "Files",
+    used: "Volume used",
+    status: "Status",
+    running: "Scanning",
+    pin: "Pin",
+    unpin: "Unpin",
+    pinned: "Pinned",
+    delete: "Delete",
+    deleteConfirm: (time) => `Delete the scan from ${time}? This only removes data diskboard saved, not files on your disk.`,
+    compare: "Compare",
+    from: "From",
+    to: "To",
+    needTwo: "You need at least two scans to compare. Scan again later to see which folders are growing.",
+    deltaScanned: "Scanned total",
+    deltaUsed: "Volume used",
+    deltaFree: "Free space",
+    threshold: "Threshold",
+    hotspots: "Biggest changes",
+    hotspotsHint: "Follows folders whose change passes the threshold and lists the deepest ones",
+    grew: "Grew",
+    shrank: "Shrank",
+    added: "New",
+    removed: "Gone",
+    noChange: "No changes above the threshold",
+    drill: "Compare by level",
+    browse: "Browse",
+    old: "From",
+    new: "To",
+    delta: "Change",
+    unchanged: "Unchanged",
+  },
+  categories: {
+    cache: "Caches",
+    dev: "Developer tools",
+    sdk: "Simulators & SDKs",
+    apps: "Apps",
+    media: "Media",
+    docs: "Documents",
+    system: "System",
+    other: "Other",
+    denied: "No permission",
+    cleanable: (s) => `${s} cleanable`,
+    deniedValue: (n) => `${n} folders`,
+    title: "Categories",
+    hint: "Scanned space grouped by rule. Click a card to see its suggestions.",
+  },
+  risk: {
+    safe: "Safe",
+    caution: "Check first",
+    danger: "Don't delete",
+    info: "Info only",
+  },
+  mark: {
+    mark: "Mark for cleanup",
+    unmark: "Unmark",
+    marked: "Marked",
+    ignore: "Ignore",
+    unignore: "Stop ignoring",
+    reveal: "Show in Finder",
+    note: "Note",
+    notePlaceholder: "Add a note, press Return to save",
+  },
+  clean: {
+    title: "Cleanup list",
+    dismiss: "Close",
+    byCommand: "By command",
+    selectedN: (n) => `${n} selected`,
+    nowFree: "Free now",
+    afterFree: "After emptying Trash",
+    trashN: (n) => `Move ${n} ${plural(n, "item", "items")} to Trash…`,
+    trashNone: "Select items to clean",
+    safeTotal: "Safe",
+    cautionTotal: "Check first",
+    freed: "Cleaned",
+    trashNote: "The space is freed only after you empty the Trash in Finder. Until then you can still Put Back.",
+    staleNote: (time) => `Suggestions are based on the scan from ${time}. Items that no longer exist are hidden.`,
+    myMarks: "My marks",
+    noMarks: "Nothing marked yet. Use the bookmark icon in the folder table or in suggestions.",
+    suggestions: "Suggestions",
+    all: "All",
+    allCategories: "All categories",
+    showIgnored: (n) => `Show ignored (${n})`,
+    hideIgnored: "Hide ignored",
+    items: (n) => `${n} ${plural(n, "item", "items")}`,
+    cleanupTrash: "Can be moved to Trash",
+    cleanupCommand: "Clean it with the official command in Terminal:",
+    cleanupNone: "Shown only, no cleanup",
+    notOwned: "Needs admin",
+    notOwnedTip: "Not owned by you. Move it to Trash in Finder (needs an admin password).",
+    copy: "Copy",
+    copied: "Copied",
+    history: "Cleanup history",
+    noHistory: "Nothing cleaned yet",
+    selected: (n, s) => `${n} selected, ${s}`,
+    clearSelection: "Clear selection",
+    trash: "Move to Trash…",
+    confirmTitle: "Move to Trash",
+    confirmBody: (n, s) => `Move ${plural(n, "this item", `these ${n} items`)} (${s}) to the Trash?`,
+    confirmMore: (n) => `…and ${n} more`,
+    confirm: "Move to Trash",
+    cancel: "Cancel",
+    working: "Moving…",
+    resultOk: (n, s) => `Moved ${n} ${plural(n, "item", "items")} (${s}) to the Trash`,
+    resultFail: (n) => `${n} not moved:`,
+    rulesError: "Your rules.yaml has an error, so only built-in rules are used: ",
+    empty: "No suggestions for this filter",
+  },
+  app: {
+    quit: "Quit",
+    quitConfirm: "Quit diskboard? A running scan will be cancelled.",
+    stoppedTitle: "diskboard has quit",
+    stoppedBody: "You can close this page. Open diskboard again whenever you need it.",
+  },
+  error: {
+    token: "Invalid access token. Reopen diskboard with the URL printed in the terminal.",
+    generic: "Something went wrong: ",
+  },
+  errors: {
+    host: "Request origin not allowed",
+    token: "Invalid access token",
+    demo: "This isn't available in demo mode",
+    "not-found": "Not found. It may have been deleted.",
+    "scan-running": "A scan is already running",
+    "scan-in-progress": "This scan is still running",
+    "bad-request": "Invalid request",
+  },
+  refusal: {
+    relative: "Must be an absolute path",
+    protected: "Protected folder, can't be moved as a whole",
+    unnormalized: "Path isn't normalized",
+    "own-data": "diskboard's own data folder",
+    danger: "Covered by a rule marked dangerous, shown only",
+    missing: "Path doesn't exist",
+    "not-owned": "Not owned by you. Handle it in Finder (needs an admin password).",
+    "trash-failed": "Couldn't move to Trash",
+  },
+};
+
+const LANG_KEY = "diskboard-lang";
+
+/** 手动选过就用手动的；否则浏览器语言是中文用中文，其他都用英文 */
+function detectLang(): Lang {
+  if (typeof window === "undefined") return "zh";
+  const saved = localStorage.getItem(LANG_KEY);
+  if (saved === "zh" || saved === "en") return saved;
+  return /^zh\b/i.test(navigator.language) ? "zh" : "en";
+}
+
+export const lang: Lang = detectLang();
+export const t: Strings = lang === "en" ? en : zh;
+
+export function setLang(next: Lang) {
+  localStorage.setItem(LANG_KEY, next);
+  location.reload();
+}
+
+/** 规则的名称、说明、补充说明：英文界面优先用规则里的 en 字段，没有就用默认的 */
+export function ruleText<R extends { name: string; description?: string; hint?: string; en?: { name?: string; description?: string; hint?: string } }>(
+  r: R,
+) {
+  const e = lang === "en" ? r.en : undefined;
+  return { name: e?.name ?? r.name, description: e?.description ?? r.description, hint: e?.hint ?? r.hint };
+}

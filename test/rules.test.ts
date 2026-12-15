@@ -227,27 +227,27 @@ describe("checkTrashTarget", () => {
   });
 
   test("拒绝受保护目录、相对路径和不规范路径", () => {
-    expect(checkTrashTarget(HOME, tctx, mine)).toMatch(/受保护/);
-    expect(checkTrashTarget(`${HOME}/Library`, tctx, mine)).toMatch(/受保护/);
-    expect(checkTrashTarget("/", tctx, mine)).toMatch(/受保护/);
-    expect(checkTrashTarget("Library/Caches", tctx, mine)).toMatch(/绝对路径/);
-    expect(checkTrashTarget(`${HOME}/Library/Caches/../..`, tctx, mine)).toMatch(/不规范/);
-    expect(checkTrashTarget(`${HOME}/x/`, tctx, mine)).toMatch(/不规范/);
+    expect(checkTrashTarget(HOME, tctx, mine)).toBe("protected");
+    expect(checkTrashTarget(`${HOME}/Library`, tctx, mine)).toBe("protected");
+    expect(checkTrashTarget("/", tctx, mine)).toBe("protected");
+    expect(checkTrashTarget("Library/Caches", tctx, mine)).toBe("relative");
+    expect(checkTrashTarget(`${HOME}/Library/Caches/../..`, tctx, mine)).toBe("unnormalized");
+    expect(checkTrashTarget(`${HOME}/x/`, tctx, mine)).toBe("unnormalized");
   });
 
   test("拒绝危险规则覆盖的路径及其子路径", () => {
-    expect(checkTrashTarget(`${HOME}/.claude`, tctx, mine)).toMatch(/危险/);
-    expect(checkTrashTarget(`${HOME}/.claude/projects`, tctx, mine)).toMatch(/危险/);
+    expect(checkTrashTarget(`${HOME}/.claude`, tctx, mine)).toBe("danger");
+    expect(checkTrashTarget(`${HOME}/.claude/projects`, tctx, mine)).toBe("danger");
   });
 
   test("拒绝 diskboard 数据目录及其祖先", () => {
-    expect(checkTrashTarget(tctx.dataDir, tctx, mine)).toMatch(/数据目录/);
-    expect(checkTrashTarget(`${tctx.dataDir}/meta.db`, tctx, mine)).toMatch(/数据目录/);
-    expect(checkTrashTarget(`${HOME}/Library/Application Support`, tctx, mine)).toMatch(/数据目录/);
+    expect(checkTrashTarget(tctx.dataDir, tctx, mine)).toBe("own-data");
+    expect(checkTrashTarget(`${tctx.dataDir}/meta.db`, tctx, mine)).toBe("own-data");
+    expect(checkTrashTarget(`${HOME}/Library/Application Support`, tctx, mine)).toBe("own-data");
   });
 
   test("拒绝不属于当前用户或不存在的路径", () => {
-    expect(checkTrashTarget("/Library/Caches/x", tctx, roots)).toMatch(/不属于当前用户/);
-    expect(checkTrashTarget(`${HOME}/gone`, tctx, missing)).toMatch(/不存在/);
+    expect(checkTrashTarget("/Library/Caches/x", tctx, roots)).toBe("not-owned");
+    expect(checkTrashTarget(`${HOME}/gone`, tctx, missing)).toBe("missing");
   });
 });

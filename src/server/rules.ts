@@ -29,6 +29,8 @@ export interface Rule {
   cleanup: "trash" | "command" | "none";
   command?: string;
   hint?: string;
+  /** 英文界面用的名称、说明和补充说明；没写的字段沿用上面的 */
+  en?: { name?: string; description?: string; hint?: string };
 }
 
 export interface RuleMatch {
@@ -87,18 +89,18 @@ export function parseSize(v: unknown): number | undefined {
   if (v == null) return undefined;
   if (typeof v === "number") return v;
   const m = /^\s*([\d.]+)\s*(B|KB|MB|GB|TB)?\s*$/i.exec(String(v));
-  if (!m) throw new Error(`无法解析大小：${v}`);
+  if (!m) throw new Error(`can't parse size: ${v}`);
   const units: Record<string, number> = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
   return Number(m[1]) * units[(m[2] ?? "B").toUpperCase()]!;
 }
 
 function normalizeRule(raw: any): Rule {
-  if (!raw?.id || !raw?.name) throw new Error(`规则缺少 id 或 name：${JSON.stringify(raw)}`);
-  if (!CATEGORY_IDS.includes(raw.category)) throw new Error(`规则 ${raw.id} 的 category 无效：${raw.category}`);
-  if (!["safe", "caution", "danger", "info"].includes(raw.risk)) throw new Error(`规则 ${raw.id} 的 risk 无效：${raw.risk}`);
-  if (!raw.paths && !raw.files) throw new Error(`规则 ${raw.id} 需要 paths 或 files`);
+  if (!raw?.id || !raw?.name) throw new Error(`rule needs an id and a name: ${JSON.stringify(raw)}`);
+  if (!CATEGORY_IDS.includes(raw.category)) throw new Error(`rule ${raw.id}: invalid category: ${raw.category}`);
+  if (!["safe", "caution", "danger", "info"].includes(raw.risk)) throw new Error(`rule ${raw.id}: invalid risk: ${raw.risk}`);
+  if (!raw.paths && !raw.files) throw new Error(`rule ${raw.id}: needs paths or files`);
   const cleanup = raw.cleanup ?? "none";
-  if (!["trash", "command", "none"].includes(cleanup)) throw new Error(`规则 ${raw.id} 的 cleanup 无效：${cleanup}`);
+  if (!["trash", "command", "none"].includes(cleanup)) throw new Error(`rule ${raw.id}: invalid cleanup: ${cleanup}`);
   return {
     id: String(raw.id),
     name: String(raw.name),
@@ -121,6 +123,13 @@ function normalizeRule(raw: any): Rule {
     cleanup: raw.risk === "danger" || raw.risk === "info" ? "none" : cleanup,
     command: raw.command,
     hint: raw.hint,
+    en: raw.en
+      ? {
+          name: raw.en.name == null ? undefined : String(raw.en.name),
+          description: raw.en.description == null ? undefined : String(raw.en.description),
+          hint: raw.en.hint == null ? undefined : String(raw.en.hint),
+        }
+      : undefined,
   };
 }
 
@@ -149,7 +158,7 @@ export function loadRules(dataDir: string): { rules: Rule[]; version: string; er
   try {
     return { rules: parseRules(defaultRulesText, readFileSync(p, "utf8")), version };
   } catch (e) {
-    return { rules: parseRules(defaultRulesText), version, error: `用户规则有误，已只使用内置规则：${(e as Error).message}` };
+    return { rules: parseRules(defaultRulesText), version, error: (e as Error).message };
   }
 }
 
@@ -248,7 +257,7 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
 
     const bases = new Set(walk([root], segs.slice(0, star)).map((n) => n.id));
     const tail = segs.slice(star + 1);
-    if (tail.length !== 1 || hasGlob(tail[0]!)) throw new Error(`** 后面只支持一个固定的目录名：${pattern}`);
+    if (tail.length !== 1 || hasGlob(tail[0]!)) throw new Error(`only one fixed folder name is allowed after **: ${pattern}`);
     const name = tail[0]!;
     const out: DirRow[] = [];
     for (const cand of src.dirsNamed(name)) {

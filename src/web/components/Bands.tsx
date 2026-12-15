@@ -88,7 +88,7 @@ export function Bands({ tree, basePath, label, under, onOpen, onUp }: Props) {
       <strong>{c.depth === 0 ? label : c.name}</strong>
       <div>
         {bytes(c.size)}
-        {c.depth > 0 && `，${t.bands.share(percent(c.size, tree.size))}`}
+        {c.depth > 0 && `${t.punct.comma}${t.bands.share(percent(c.size, tree.size))}`}
       </div>
       {c.cl > 0 && <div className="tip-acc">{t.bands.cleanable(bytes(c.cl))}</div>}
       {c.denied && <div>{t.table.denied}</div>}

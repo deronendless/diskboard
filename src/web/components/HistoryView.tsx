@@ -64,7 +64,7 @@ function SnapshotSelect({
         {snapshots.map((s) => (
           <option key={s.id} value={s.id}>
             {dateTime(s.startedAt)}
-            {s.pinned ? `（${t.history.pinned}）` : ""}
+            {s.pinned ? t.punct.paren(t.history.pinned) : ""}
           </option>
         ))}
       </select>

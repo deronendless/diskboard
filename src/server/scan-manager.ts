@@ -54,7 +54,7 @@ export class ScanManager {
         writer.abort();
         this.store.finishSnapshot(info.snapshotId, "cancelled", {});
       } else {
-        info.progress.currentPath = "正在建立索引…";
+        info.progress.indexing = true;
         writer.finish();
         this.store.finishSnapshot(info.snapshotId, "done", res);
         this.onDone();

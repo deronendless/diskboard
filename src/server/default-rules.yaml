@@ -1,24 +1,30 @@
-# diskboard 内置规则
+# diskboard 内置规则 / Built-in rules
 #
 # 用户规则放在数据目录的 rules.yaml（默认 ~/Library/Application Support/diskboard/rules.yaml），
 # 格式相同：id 相同的规则会覆盖内置规则，写 `disabled: true` 可以关闭某条内置规则。
+# Your own rules go in rules.yaml in the data folder (default ~/Library/Application Support/diskboard/rules.yaml),
+# in the same format. A rule with the same id replaces the built-in one; `disabled: true` turns a built-in rule off.
 #
-# 字段：
-#   id           唯一标识
-#   name         显示名称
-#   category     分类：cache 缓存 / dev 开发工具 / sdk 模拟器与 SDK / apps 应用 /
+# 字段 / Fields：
+#   id           唯一标识 / unique id
+#   name         显示名称 / display name
+#   category     分类 / category：cache 缓存 / dev 开发工具 / sdk 模拟器与 SDK / apps 应用 /
 #                media 媒体 / docs 文档 / system 系统 / other 其他
-#   risk         safe 安全 / caution 谨慎 / danger 危险（只展示）/ info 仅用于分类
-#   description  这是什么、删了会怎样
+#   risk         safe 安全 / caution 谨慎 / danger 危险（只展示 / shown only）/ info 仅用于分类 (categorizing only)
+#   description  这是什么、删了会怎样 / what it is and what you lose by removing it
 #   paths        目录路径模式：~ 表示家目录，* 匹配一层中的任意名字，
 #                **/名字 匹配任意深度下的该名字（嵌套在同名目录里的不重复匹配）
-#   exclude      排除的路径模式，dir/** 表示该目录及其下所有内容
+#                folder patterns: ~ is your home folder, * matches any name in one level,
+#                **/name matches that name at any depth (not again inside a match)
+#   exclude      排除的路径模式，dir/** 表示该目录及其下所有内容 / patterns to skip; dir/** means the folder and everything in it
 #   files        改为匹配文件：under 目录列表、ext 扩展名、minSize、olderThanDays、by（mtime/atime）
-#   minSize      小于此大小的不列出，例如 10MB、1GB
-#   olderThanDays  子树内最后修改时间早于 N 天才列出
-#   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理
-#   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位
-#   hint         补充说明
+#                match files instead: under (folders), ext (extensions), minSize, olderThanDays, by (mtime/atime)
+#   minSize      小于此大小的不列出，例如 10MB、1GB / skip anything smaller, e.g. 10MB, 1GB
+#   olderThanDays  子树内最后修改时间早于 N 天才列出 / only list it if nothing inside changed in N days
+#   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理 (trash / show a command / no cleanup)
+#   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位 / the command for cleanup: command; {path} and {name} are filled in
+#   hint         补充说明 / extra note
+#   en           英文界面用的 name、description、hint / name, description and hint for the English UI
 
 rules:
   # ---------- 危险：只展示 ----------
@@ -45,6 +51,10 @@ rules:
       - ~/Library/Application Support/Claude
     cleanup: none
     hint: 如需瘦身，请在对应工具里清理历史会话，不要直接删目录。
+    en:
+      name: AI tool data
+      description: Sessions, settings and sign-ins of Claude, Codex and AI IDEs. Deleting them loses your history and settings.
+      hint: To save space, clear old sessions inside each tool instead of deleting the folder.
 
   # ---------- 应用残留 ----------
   - id: app-upgrade-backup
@@ -56,6 +66,9 @@ rules:
       - ~/Library/Application Support/*-upgrade-backup-*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: App upgrade backups
+      description: Backups of the old version left by an app upgrade (such as Docker's Docker.raw disk image). Usually safe to delete once the new version works.
 
   # ---------- 容器与虚拟机 ----------
   - id: docker-vm
@@ -68,6 +81,10 @@ rules:
     cleanup: command
     command: docker system df && docker system prune -a
     hint: prune -a 会删除所有未使用的镜像、停止的容器和构建缓存；数据卷需要另加 --volumes。
+    en:
+      name: Docker disk image
+      description: Docker Desktop's virtual disk with your images, containers and volumes. Deleting the file loses all container data.
+      hint: prune -a removes all unused images, stopped containers and build cache. Add --volumes to remove volumes too.
 
   # ---------- 模拟器与 SDK ----------
   - id: sim-runtimes
@@ -80,7 +97,10 @@ rules:
       - /Library/Developer/CoreSimulator/Cryptex/Images/bundle/*
     minSize: 100MB
     cleanup: command
-    command: xcrun simctl runtime list && xcrun simctl runtime delete <运行时 ID>
+    command: xcrun simctl runtime list && xcrun simctl runtime delete <runtime-id>
+    en:
+      name: iOS simulator runtimes
+      description: Simulator system images downloaded by Xcode, 5–20 GB each. Remove the OS versions you no longer test on; Xcode can download them again.
 
   - id: sim-devices
     name: 模拟器设备
@@ -92,6 +112,9 @@ rules:
     minSize: 100MB
     cleanup: command
     command: xcrun simctl delete unavailable
+    en:
+      name: Simulator devices
+      description: Data of simulator devices. Unavailable devices (whose runtime was removed) are safe to clean.
 
   - id: sim-caches
     name: 模拟器缓存
@@ -102,6 +125,9 @@ rules:
       - ~/Library/Developer/CoreSimulator/Caches
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Simulator caches
+      description: CoreSimulator's cache. It's rebuilt automatically.
 
   - id: xcode-derived-data
     name: Xcode DerivedData
@@ -112,6 +138,9 @@ rules:
       - ~/Library/Developer/Xcode/DerivedData
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Xcode DerivedData
+      description: Xcode's intermediate build files and indexes. They're rebuilt on the next build, which will be slower.
 
   - id: xcode-device-support
     name: iOS DeviceSupport
@@ -123,6 +152,9 @@ rules:
       - ~/Library/Developer/Xcode/watchOS DeviceSupport/*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: iOS DeviceSupport
+      description: Debug symbols downloaded when you debug on a device, one set per OS version. Old ones can go; they're downloaded again when you connect a device on that version.
 
   - id: xcode-archives
     name: Xcode Archives
@@ -133,6 +165,9 @@ rules:
       - ~/Library/Developer/Xcode/Archives/*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Xcode Archives
+      description: Build archives. Archives of released versions hold the debug symbols you may need to investigate crashes.
 
   - id: android-avd
     name: Android 模拟器
@@ -143,6 +178,9 @@ rules:
       - ~/.android/avd/*.avd
     minSize: 100MB
     cleanup: trash
+    en:
+      name: Android emulators
+      description: Android emulator images and data. You'll need to create them again in Android Studio.
 
   # ---------- 包管理器缓存（特定规则放在通用缓存前面） ----------
   - id: homebrew-cache
@@ -155,6 +193,9 @@ rules:
     minSize: 10MB
     cleanup: command
     command: brew cleanup --prune=all
+    en:
+      name: Homebrew cache
+      description: Packages downloaded by Homebrew.
 
   - id: npm-cache
     name: npm 缓存
@@ -166,6 +207,9 @@ rules:
     minSize: 10MB
     cleanup: command
     command: npm cache clean --force
+    en:
+      name: npm cache
+      description: npm's download cache. Packages are downloaded again when you install.
 
   - id: pnpm-store
     name: pnpm 存储
@@ -178,6 +222,9 @@ rules:
     minSize: 10MB
     cleanup: command
     command: pnpm store prune
+    en:
+      name: pnpm store
+      description: pnpm's global content-addressable store. prune only removes packages no project uses.
 
   - id: bun-cache
     name: Bun 缓存
@@ -189,6 +236,9 @@ rules:
     minSize: 10MB
     cleanup: command
     command: bun pm cache rm
+    en:
+      name: Bun cache
+      description: Bun's install cache.
 
   - id: gradle-cache
     name: Gradle 缓存
@@ -200,6 +250,9 @@ rules:
       - ~/.gradle/wrapper/dists
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Gradle cache
+      description: Gradle's dependency and build cache. It's downloaded again on the next build.
 
   - id: maven-repo
     name: Maven 本地仓库
@@ -210,6 +263,9 @@ rules:
       - ~/.m2/repository
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Maven local repository
+      description: Dependencies downloaded by Maven. They need to be downloaded again; packages from offline or private repositories may be hard to get back.
 
   - id: xdg-cache
     name: 命令行工具缓存（~/.cache）
@@ -220,6 +276,9 @@ rules:
       - ~/.cache/*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: Command-line tool caches (~/.cache)
+      description: Caches of tools such as uv, pip and Hugging Face. They're downloaded again when needed; model caches can be large and slow to download.
 
   - id: app-caches
     name: 应用缓存
@@ -230,6 +289,9 @@ rules:
       - ~/Library/Caches/*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: App caches
+      description: Apps' cache folders. Apps rebuild them as needed; quit an app before cleaning its cache.
 
   # ---------- 项目依赖 ----------
   - id: node-modules
@@ -245,6 +307,9 @@ rules:
     minSize: 10MB
     olderThanDays: 30
     cleanup: trash
+    en:
+      name: Unused node_modules
+      description: Project dependency folders not changed in 30 days. Run install to get them back.
 
   # ---------- 版本管理器 ----------
   - id: nvm-versions
@@ -257,6 +322,9 @@ rules:
     minSize: 10MB
     cleanup: command
     command: nvm uninstall {name}
+    en:
+      name: Node versions in nvm
+      description: Node.js versions installed by nvm. Uninstall the old ones you no longer use.
 
   # ---------- AI 模型 ----------
   - id: ollama-models
@@ -268,7 +336,10 @@ rules:
       - ~/.ollama/models
     minSize: 100MB
     cleanup: command
-    command: ollama list && ollama rm <模型名>
+    command: ollama list && ollama rm <model>
+    en:
+      name: Ollama models
+      description: Local model files. They take a long time to download again.
 
   # ---------- 日志 ----------
   - id: user-logs
@@ -280,6 +351,9 @@ rules:
       - ~/Library/Logs/*
     minSize: 10MB
     cleanup: trash
+    en:
+      name: App logs
+      description: Logs written by apps, only needed for troubleshooting.
 
   - id: system-logs
     name: 系统日志
@@ -290,6 +364,9 @@ rules:
       - /private/var/log
     minSize: 100MB
     cleanup: trash
+    en:
+      name: System logs
+      description: Logs written by the system and services. They're owned by root, so cleaning them needs admin rights.
 
   # ---------- 下载与废纸篓 ----------
   - id: old-installers
@@ -305,6 +382,9 @@ rules:
       by: mtime
     minSize: 1MB
     cleanup: trash
+    en:
+      name: Old installers in Downloads
+      description: Installers and archives in Downloads older than 30 days. Usually not needed once the software is installed.
 
   - id: trash
     name: 废纸篓
@@ -316,6 +396,10 @@ rules:
     minSize: 10MB
     cleanup: none
     hint: 在 Finder 里清空废纸篓后空间才会释放（diskboard 不做永久删除）。
+    en:
+      name: Trash
+      description: Files moved to the Trash still take up disk space.
+      hint: The space is freed when you empty the Trash in Finder (diskboard never deletes permanently).
 
   # ---------- 大文件 ----------
   - id: big-stale-files
@@ -332,6 +416,9 @@ rules:
       - ~/Library/**
     minSize: 1GB
     cleanup: trash
+    en:
+      name: Large files not opened in a long time
+      description: Files over 1 GB not opened in 180 days. Check each one before removing it.
 
   # ---------- 仅用于分类 ----------
   - id: class-apps
@@ -339,39 +426,46 @@ rules:
     category: apps
     risk: info
     paths: [/Applications, ~/Applications, ~/Library/Application Support, ~/Library/Containers, ~/Library/Group Containers]
+    en: { name: Applications }
 
   - id: class-media
     name: 媒体
     category: media
     risk: info
     paths: [~/Movies, ~/Music, ~/Pictures]
+    en: { name: Media }
 
   - id: class-docs
     name: 文档
     category: docs
     risk: info
     paths: [~/Documents, ~/Desktop, ~/Downloads]
+    en: { name: Documents }
 
   - id: class-sdk
     name: Xcode 与模拟器
     category: sdk
     risk: info
     paths: [~/Library/Developer, /Library/Developer, /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime]
+    en: { name: Xcode and simulators }
 
   - id: class-dev
     name: 开发环境
     category: dev
     risk: info
     paths: [/opt/homebrew, /usr/local, ~/.nvm, ~/.android, ~/.gradle, ~/.m2, ~/.npm, ~/.bun, ~/.pnpm-store, ~/.cargo, ~/.rustup, ~/go, ~/.docker]
+    en: { name: Developer environment }
 
   - id: class-cache
     name: 缓存
     category: cache
     risk: info
     paths: [~/Library/Caches, ~/.cache, /Library/Caches, /private/var/folders]
+    en: { name: Caches }
 
   - id: class-system
     name: 系统
     category: system
     risk: info
     paths: [/System, /usr, /private, /Library, /.Spotlight-V100, /.fseventsd, /.DocumentRevisions-V100]
+    en: { name: System }

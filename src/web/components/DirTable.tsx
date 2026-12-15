@@ -4,7 +4,7 @@ import type { Measure } from "../cleanable";
 import { RiskBadge } from "./RiskBadge";
 import { Icon, Squircle, hue } from "./Icon";
 import { bytes, count, date, percent } from "../format";
-import { t } from "../i18n";
+import { ruleText, t } from "../i18n";
 
 type SortKey = "name" | "size" | "files" | "mtime";
 
@@ -143,9 +143,9 @@ export function DirTable({
                   </span>
                 )}
                 {r.ann?.rule && (
-                  <span className="rule-chip" title={r.ann.rule.name}>
+                  <span className="rule-chip" title={ruleText(r.ann.rule).name}>
                     <RiskBadge risk={r.ann.rule.risk} compact />
-                    {r.ann.rule.name}
+                    {ruleText(r.ann.rule).name}
                   </span>
                 )}
                 <span className="sizebar" style={{ width: `${(r.size / max) * 100}%` }}>

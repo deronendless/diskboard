@@ -2,7 +2,7 @@ import type { MarkInput, NodeView } from "../api";
 import { RiskBadge } from "./RiskBadge";
 import { Icon } from "./Icon";
 import { bytes, date } from "../format";
-import { t } from "../i18n";
+import { ruleText, t } from "../i18n";
 
 /** 当前目录里记录到的最大文件（≥1MB 的前 20 个，以及所有 ≥50MB 的） */
 export function FileList({ view, onMark }: { view: NodeView; onMark: (m: MarkInput) => void }) {
@@ -40,7 +40,7 @@ export function FileList({ view, onMark }: { view: NodeView; onMark: (m: MarkInp
                 {f.rule && (
                   <span className="rule-chip">
                     <RiskBadge risk={f.rule.risk} compact />
-                    {f.rule.name}
+                    {ruleText(f.rule).name}
                   </span>
                 )}
               </span>

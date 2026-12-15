@@ -10,6 +10,7 @@ import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstanc
 import { DEMO_HOME, seedDemo } from "./demo";
 import { diffChildren, hotspots } from "./diff";
 import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
+import type { ErrorCode } from "./errors";
 import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
 import { ScanManager } from "./scan-manager";
 import { Store, type DirRow, type FileRow, type MarkStatus, type SnapshotReader } from "./store";
@@ -42,19 +43,19 @@ const store = new Store(dataDir);
 const scans = new ScanManager(store, defaultScanRoot(), () => store.reconcileMarks((p) => existsSync(p)));
 const uid = process.getuid?.() ?? -1;
 if (demo) seedDemo(store);
-const demoOff = () => fail(403, "演示模式下不能执行这个操作");
+const demoOff = () => fail(403, "demo");
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
-const fail = (status: number, message: string) => json({ error: message }, status);
+const fail = (status: number, error: ErrorCode) => json({ error }, status);
 
 let allowedHosts = new Set<string>();
 
 /** 防跨站请求和 DNS 重绑定：Host 必须是本机地址，并带正确的 token */
 function guard(req: Request): Response | null {
   const host = req.headers.get("host") ?? "";
-  if (!allowedHosts.has(host)) return fail(403, "Host 不被允许");
-  if (req.headers.get("x-diskboard-token") !== token) return fail(401, "token 无效");
+  if (!allowedHosts.has(host)) return fail(403, "host");
+  if (req.headers.get("x-diskboard-token") !== token) return fail(401, "token");
   return null;
 }
 
@@ -64,7 +65,7 @@ const api = (h: Handler): Handler => (req) => guard(req) ?? h(req);
 function readerFor(idParam: string): SnapshotReader | Response {
   const id = idParam === "latest" ? store.latestDone()?.id : Number(idParam);
   const r = id ? store.reader(id) : null;
-  return r ?? fail(404, "快照不存在");
+  return r ?? fail(404, "not-found");
 }
 
 // ---------- 规则求值（按快照和规则版本缓存） ----------
@@ -98,7 +99,7 @@ function annotate(r: SnapshotReader, basePath: string) {
     const path = `${base}/${name}`;
     const m = byPath.get(path);
     const rule = m ? ruleById.get(m.ruleId) : undefined;
-    return { rule: rule ? { id: rule.id, name: rule.name, risk: rule.risk } : null, mark: marks.get(path) ?? null };
+    return { rule: rule ? { id: rule.id, name: rule.name, en: rule.en, risk: rule.risk } : null, mark: marks.get(path) ?? null };
   };
   return {
     dir: (d: DirRow) => ({ ...d, ...info(d.name) }),
@@ -110,7 +111,7 @@ function annotate(r: SnapshotReader, basePath: string) {
 function diffPair(url: URL): { from: SnapshotReader; to: SnapshotReader } | Response {
   const from = store.reader(Number(url.searchParams.get("from")));
   const to = store.reader(Number(url.searchParams.get("to")));
-  if (!from || !to) return fail(404, "快照不存在");
+  if (!from || !to) return fail(404, "not-found");
   return { from, to };
 }
 
@@ -155,7 +156,7 @@ const server = Bun.serve({
     "/api/scan": {
       POST: api(() => {
         if (demo) return demoOff();
-        if (scans.running) return fail(409, "已有扫描在进行");
+        if (scans.running) return fail(409, "scan-running");
         return json(scans.start());
       }),
     },
@@ -178,8 +179,8 @@ const server = Bun.serve({
     "/api/snapshots/:id/delete": {
       POST: api((req) => {
         const id = Number(req.params.id);
-        if (scans.running?.snapshotId === id) return fail(409, "这次扫描还在进行");
-        if (!store.getSnapshot(id)) return fail(404, "快照不存在");
+        if (scans.running?.snapshotId === id) return fail(409, "scan-in-progress");
+        if (!store.getSnapshot(id)) return fail(404, "not-found");
         store.deleteSnapshot(id);
         return json({ ok: true });
       }),
@@ -191,7 +192,7 @@ const server = Bun.serve({
         const pair = diffPair(url);
         if (pair instanceof Response) return pair;
         const res = diffChildren(pair.from, pair.to, url.searchParams.get("path") || "/");
-        return res ? json({ from: pair.from.meta, to: pair.to.meta, ...res }) : fail(404, "两次快照里都没有这个目录");
+        return res ? json({ from: pair.from.meta, to: pair.to.meta, ...res }) : fail(404, "not-found");
       }),
     },
 
@@ -215,7 +216,7 @@ const server = Bun.serve({
         const url = new URL(req.url);
         const path = url.searchParams.get("path");
         const node = path ? r.findByPath(path) : r.dir(Number(url.searchParams.get("id") ?? r.meta.rootId));
-        if (!node) return fail(404, "目录不存在");
+        if (!node) return fail(404, "not-found");
         const nodePath = r.path(node.id);
         const a = annotate(r, nodePath);
         return json({
@@ -238,7 +239,7 @@ const server = Bun.serve({
         const depth = Math.min(Number(url.searchParams.get("depth") ?? 2), 4);
         const limit = Math.min(Number(url.searchParams.get("limit") ?? 40), 100);
         const node = r.dir(id);
-        if (!node) return fail(404, "目录不存在");
+        if (!node) return fail(404, "not-found");
         // 层带只画占比不小于 minShare 的目录，避免深层展开时节点爆炸
         const min = node.size * Math.min(Math.max(Number(url.searchParams.get("minShare") ?? 0), 0), 0.1);
         return json({ ...node, children: subtree(r, id, depth, limit, min) });
@@ -293,12 +294,12 @@ const server = Bun.serve({
           size?: number;
           ruleId?: string;
         } | null;
-        if (!b?.path || !b.path.startsWith("/")) return fail(400, "缺少路径");
+        if (!b?.path || !b.path.startsWith("/")) return fail(400, "bad-request");
         if (b.status == null) {
           store.deleteMark(b.path);
           return json({ ok: true });
         }
-        if (b.status !== "marked" && b.status !== "ignored") return fail(400, "状态无效");
+        if (b.status !== "marked" && b.status !== "ignored") return fail(400, "bad-request");
         store.upsertMark({ path: b.path, kind: b.kind === "file" ? "file" : "dir", status: b.status, note: b.note, size: Number(b.size ?? 0), ruleId: b.ruleId });
         return json({ ok: true });
       }),
@@ -309,16 +310,16 @@ const server = Bun.serve({
         if (demo) return demoOff();
         const b = (await req.json().catch(() => null)) as { items?: Array<{ path: string; kind?: "dir" | "file"; size?: number; ruleId?: string }> } | null;
         const items = b?.items ?? [];
-        if (items.length === 0 || items.length > 500) return fail(400, "需要 1–500 个路径");
+        if (items.length === 0 || items.length > 500) return fail(400, "bad-request");
         const { rules } = loadRules(dataDir);
         const ctx = { home: homedir(), uid, dataDir, rules };
         const results: TrashResult[] = [];
         for (const it of items) {
           const reason = checkTrashTarget(String(it.path), ctx);
-          const res = reason ? { path: it.path, ok: false, message: reason } : await moveToTrash(it.path);
+          const res: TrashResult = reason ? { path: it.path, ok: false, reason } : await moveToTrash(it.path);
           results.push(res);
           const size = Number(it.size ?? 0);
-          store.recordAction({ action: "trash", path: it.path, size, ok: res.ok, message: res.message ?? null });
+          store.recordAction({ action: "trash", path: it.path, size, ok: res.ok, message: [res.reason, res.message].filter(Boolean).join(": ") || null });
           if (res.ok) store.markCleaned(it.path, it.kind === "file" ? "file" : "dir", size, it.ruleId ?? store.getMark(it.path)?.ruleId ?? null);
         }
         return json({ results, totalFreed: store.totalFreed() });
@@ -329,7 +330,7 @@ const server = Bun.serve({
       POST: api(async (req) => {
         if (demo) return demoOff();
         const b = (await req.json().catch(() => null)) as { path?: string } | null;
-        if (!b?.path || !b.path.startsWith("/") || !existsSync(b.path)) return fail(404, "路径不存在");
+        if (!b?.path || !b.path.startsWith("/") || !existsSync(b.path)) return fail(404, "not-found");
         reveal(b.path);
         return json({ ok: true });
       }),
@@ -347,7 +348,7 @@ const server = Bun.serve({
       }),
     },
 
-    "/api/*": () => fail(404, "接口不存在"),
+    "/api/*": () => fail(404, "not-found"),
   },
   fetch: () => new Response("Not found", { status: 404 }),
 });

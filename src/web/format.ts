@@ -1,3 +1,5 @@
+import { lang, t, type Strings } from "./i18n";
+
 /** 按十进制单位格式化（与 Finder、系统设置一致：1 GB = 10^9 字节） */
 export function bytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0 B";
@@ -13,7 +15,7 @@ export function bytes(n: number): string {
 }
 
 export function count(n: number): string {
-  return n.toLocaleString("zh-CN");
+  return n.toLocaleString(lang === "en" ? "en-US" : "zh-CN");
 }
 
 export function percent(part: number, whole: number): string {
@@ -36,15 +38,16 @@ export function dateTime(ms: number): string {
   return `${date(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function duration(ms: number): string {
+/** 时长：秒、分、小时、天，最多两级；tm 默认是当前语言的写法 */
+export function duration(ms: number, tm: Strings["time"] = t.time): string {
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} 秒`;
+  if (s < 60) return tm.s(s);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} 分 ${s % 60} 秒`;
+  if (m < 60) return tm.ms(m, s % 60);
   const h = Math.floor(m / 60);
-  if (h < 24) return m % 60 ? `${h} 小时 ${m % 60} 分` : `${h} 小时`;
+  if (h < 24) return m % 60 ? tm.hm(h, m % 60) : tm.h(h);
   const d = Math.floor(h / 24);
-  return h % 24 ? `${d} 天 ${h % 24} 小时` : `${d} 天`;
+  return h % 24 ? tm.dh(d, h % 24) : tm.d(d);
 }
 
 /** 带符号的大小：+1.20 GB / −300 MB */
@@ -53,9 +56,9 @@ export function signedBytes(n: number): string {
   return `${n > 0 ? "+" : "−"}${bytes(Math.abs(n))}`;
 }
 
-/** 简短日期：12月11日；跨年时带上年份 */
-export function shortDate(ms: number): string {
+/** 简短日期：12月11日 / Dec 11；跨年时带上年份 */
+export function shortDate(ms: number, tm: Strings["time"] = t.time): string {
   const d = new Date(ms);
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}年${md}`;
+  const [y, m, day] = [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  return y === new Date().getFullYear() ? tm.md(m, day) : tm.ymd(y, m, day);
 }

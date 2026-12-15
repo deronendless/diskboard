@@ -6,6 +6,7 @@ import type { Mark, MarkStatus, ActionRecord } from "../server/store";
 import type { CategoryId, CategorySummary, Risk, Rule, RuleMatch } from "../server/rules";
 import type { TrashResult } from "../server/cleaner";
 import type { DiffRow } from "../server/diff";
+import type { ErrorCode } from "../server/errors";
 
 export type { DirRow, FileRow, SnapshotMeta, RunningScan, VolumeInfo, Mark, MarkStatus, ActionRecord };
 export type { CategoryId, CategorySummary, Risk, Rule, RuleMatch, TrashResult, DiffRow };
@@ -19,7 +20,7 @@ export interface DiffView {
 
 /** 目录行/文件行附带的规则命中和标记状态 */
 export interface Annotation {
-  rule: { id: string; name: string; risk: Risk } | null;
+  rule: Pick<Rule, "id" | "name" | "en" | "risk"> | null;
   mark: MarkStatus | null;
 }
 
@@ -35,12 +36,13 @@ export function initToken() {
   }
 }
 
+/** 后端返回的错误：code 是 ErrorCode，界面按语言显示 */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    message: string,
+    readonly code: ErrorCode | string,
   ) {
-    super(message);
+    super(code);
   }
 }
 

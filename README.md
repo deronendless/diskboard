@@ -6,19 +6,18 @@ A local disk-usage dashboard for macOS. See where your space went and safely cle
 
 [中文说明](README.zh-CN.md)
 
-![Disk view](docs/disk.png)
-
-> The interface is currently in **Chinese only**. An English UI is planned.
+![Disk view](docs/en/disk.png)
 
 ## Features
 
 - **See where the space went.** Scans the whole data volume and measures real usage, the same as `du`. Drill down folder by folder.
 - **Get cleanup suggestions.** Built-in rules find Xcode data, simulators, Docker images, package caches, stale `node_modules`, old installers and more, each rated by risk.
 - **Compare over time.** Every scan is saved, so you can see which folders grew between any two scans.
+- **English and Chinese.** Follows your browser's language; switch it at the bottom of the sidebar.
 
 | Cleanup | History |
 |---|---|
-| ![Cleanup view](docs/clean.png) | ![History view](docs/history.png) |
+| ![Cleanup view](docs/en/clean.png) | ![History view](docs/en/history.png) |
 
 ## Safety
 

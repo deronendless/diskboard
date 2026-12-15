@@ -12,7 +12,7 @@ export function Breadcrumb({ view, onOpen }: { view: NodeView; onOpen: (path: st
     ...parts.map((name, i) => ({ label: name, path: `${base}/${parts.slice(0, i + 1).join("/")}` })),
   ];
   return (
-    <nav className="breadcrumb" aria-label="当前位置">
+    <nav className="breadcrumb" aria-label={t.a11y.breadcrumb}>
       {crumbs.map((c, i) => (
         <span key={c.path}>
           {i > 0 && <i className="sep">›</i>}

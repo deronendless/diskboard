@@ -13,6 +13,7 @@ A good rule / 好的规则：
 - points at something that can be rebuilt or re-downloaded, and its `description` says what is lost if it is removed / 指向可以重新生成或重新下载的内容，`description` 里写清删了会怎样
 - picks an honest `risk`: `safe` only when nothing of value is lost / `risk` 实事求是：只有删了不丢任何有价值的东西才标 `safe`
 - prefers `cleanup: command` when the tool has its own cleanup command (`docker`, `xcrun simctl`, `brew` …) / 工具自带清理命令的，优先用 `cleanup: command`
+- has an `en` block with the English `name`, `description` and `hint` / 带上 `en`，写英文的 `name`、`description` 和 `hint`
 - comes with a test case in [`test/rules.test.ts`](test/rules.test.ts) / 在 [`test/rules.test.ts`](test/rules.test.ts) 里加一个测试
 
 If you're unsure, open a "Rule suggestion" issue first.
@@ -65,7 +66,7 @@ The stack is Bun (`Bun.serve`, `bun:sqlite`, HTML imports) and React 19, with no
 Before opening a PR / 提 PR 之前：
 
 - `bun test` and `bun run typecheck` pass / 测试和类型检查都通过
-- UI text goes in [`src/web/i18n.ts`](src/web/i18n.ts) / 界面文案放在 `src/web/i18n.ts`
+- UI text goes in [`src/web/i18n.ts`](src/web/i18n.ts), in both `zh` and `en` / 界面文案放在 `src/web/i18n.ts`，中英文两份都要写
 - If you changed the server entry or the frontend, run `bun run build` and launch the built app once / 改了服务端入口或前端，要 `bun run build` 并实际启动一次打包产物
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), in English, e.g. `feat: add rule for Rust target folders` / 提交信息用英文，Conventional Commits 格式
 

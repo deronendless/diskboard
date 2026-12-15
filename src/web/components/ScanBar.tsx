@@ -29,8 +29,8 @@ export function ScanBar({ state, onStart, onCancel }: { state: AppState; onStart
               {t.scan.elapsed} {duration(now - p.startedAt)}
             </span>
           </div>
-          <div className="current-path" title={p.currentPath}>
-            {p.currentPath}
+          <div className="current-path" title={p.indexing ? undefined : p.currentPath}>
+            {p.indexing ? t.scan.indexing : p.currentPath}
           </div>
         </div>
         <button className="ghost" onClick={onCancel}>

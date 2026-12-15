@@ -55,6 +55,8 @@ export interface ScanProgress {
   denied: number;
   currentPath: string;
   startedAt: number;
+  /** 遍历完成、正在写索引 */
+  indexing?: boolean;
 }
 
 export interface ScanOptions {

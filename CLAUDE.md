@@ -7,7 +7,7 @@
 - 大小一律按实际占用（st_blocks × 512），硬链接去重，不跨卷，不跟随符号链接
 - 所有 /api 请求都要过 guard（token + Host 校验）
 - 不实现永久删除；清理只走 `/usr/bin/trash` 或显示官方命令
-- 界面文案放在 src/web/i18n.ts
+- 界面文案放在 src/web/i18n.ts，zh 和 en 两份都要写；内置规则要带 en（名称、说明、补充说明）；后端给界面的错误只返回代码（src/server/errors.ts）
 - 截图和试用界面用 `bun run demo`（虚构数据，不扫描、不动文件）
 - 打包用 `bun run build`；改了服务端入口或前端后，打包产物要实际启动验证（可用 DISKBOARD_DATA / DISKBOARD_SCAN_ROOT 指向临时目录）
 - Commit message 用英文，conventional 风格（如 `ci: run workflows on Intel macOS runners`）

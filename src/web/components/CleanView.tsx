@@ -12,7 +12,7 @@ import {
 } from "../api";
 import type { CleanIndex } from "../cleanable";
 import { bytes, date, dateTime } from "../format";
-import { t } from "../i18n";
+import { ruleText, t } from "../i18n";
 import { RiskBadge } from "./RiskBadge";
 import { CAT_SLOT, Icon, Squircle, hue } from "./Icon";
 
@@ -139,7 +139,8 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
                   <ul className="result-list">
                     {failed.map((r) => (
                       <li key={r.path}>
-                        <code>{r.path}</code> {r.message}
+                        <code>{r.path}</code> {r.reason ? t.refusal[r.reason] : ""}
+                        {r.message ? t.punct.paren(r.message) : ""}
                       </li>
                     ))}
                   </ul>
@@ -367,13 +368,14 @@ function RuleGroup({
   const allOn = selectable.length > 0 && selectable.every((m) => selected.has(m.path));
   const commands = [...new Set(items.map((m) => m.command).filter(Boolean))] as string[];
   const toItem = (m: Match): TrashItem => ({ path: m.path, kind: m.kind, size: m.size, ruleId: m.ruleId });
+  const text = ruleText(rule);
 
   return (
     <li ref={ref} className={`rule-group ${open ? "open" : ""}`}>
       <div className="rule-head">
         <input
           type="checkbox"
-          aria-label={rule.name}
+          aria-label={text.name}
           disabled={selectable.length === 0}
           checked={allOn}
           onChange={(e) => selectable.forEach((m) => onToggle(toItem(m), e.target.checked))}
@@ -382,24 +384,26 @@ function RuleGroup({
         <button className="rule-title" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <span className="rt-name">
             <Icon name="chevron" size={12} className="caret" />
-            <b>{rule.name}</b>
+            <b>{text.name}</b>
             <RiskBadge risk={rule.risk} />
           </span>
           <span className="rt-meta">
-            {t.categories[rule.category]}，{t.clean.items(items.length)}
-            {rule.cleanup === "command" ? `，${t.clean.byCommand}` : ""}
+            {t.categories[rule.category]}
+            {t.punct.comma}
+            {t.clean.items(items.length)}
+            {rule.cleanup === "command" ? `${t.punct.comma}${t.clean.byCommand}` : ""}
           </span>
         </button>
         <strong className="rule-total">{bytes(total)}</strong>
       </div>
       {open && (
         <div className="rule-body">
-          {rule.description && <p className="small">{rule.description}</p>}
+          {text.description && <p className="small">{text.description}</p>}
           {rule.cleanup === "command" && commands.length === 1 && (
             <CommandBlock command={commands[0]!} />
           )}
           {rule.cleanup === "none" && <p className="small muted">{t.clean.cleanupNone}</p>}
-          {rule.hint && <p className="small muted">{rule.hint}</p>}
+          {text.hint && <p className="small muted">{text.hint}</p>}
           <table className="items">
             <tbody>
               {items.map((m) => (

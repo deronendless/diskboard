@@ -563,6 +563,17 @@ input[type="checkbox"]:disabled {
 .quit:hover {
   color: var(--ink);
 }
+/* 英文分类名更长（Simulators & SDKs） */
+html[lang="en"] .cats {
+  --cat-name: 120px;
+}
+html[lang="en"] .ba {
+  --ba-label: 124px;
+}
+.rail-foot {
+  display: flex;
+  justify-content: space-between;
+}
 .pane {
   min-height: calc(100vh - 20px);
   margin: 10px 10px 10px 0;
@@ -991,7 +1002,7 @@ h2.sec-h {
 }
 .cats button {
   display: grid;
-  grid-template-columns: 22px 92px minmax(0, 1fr) 68px;
+  grid-template-columns: 22px var(--cat-name, 92px) minmax(0, 1fr) 68px;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -1417,7 +1428,7 @@ td.num.strong {
 }
 .ba > div {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) 66px;
+  grid-template-columns: var(--ba-label, 84px) minmax(0, 1fr) 66px;
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
@@ -1628,7 +1639,7 @@ td.num.strong {
   }
   .cap-t,
   .cap-b,
-  .quit {
+  .rail-foot {
     display: none;
   }
   .pane {
