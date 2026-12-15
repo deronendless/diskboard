@@ -3,15 +3,26 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # 标签已推送但自动发版没跑成时，手动补发（在 Actions 页面选这个工作流，填标签名）
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的标签，例如 v0.1.0"
+        required: true
 
 permissions:
   contents: write
 
 jobs:
   release:
-    runs-on: macos-latest
+    # Intel runner：arm64 macOS 机器经常因容量不足排不上队。arm64 包交叉编译，无法在这台机器上运行冒烟测试
+    runs-on: macos-15-intel
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.14"
@@ -20,7 +31,7 @@ jobs:
       - name: Check tag matches package.json
         run: |
           VERSION=$(bun -p 'require("./package.json").version')
-          [ "v$VERSION" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != package.json v$VERSION"; exit 1; }
+          [ "v$VERSION" = "$TAG" ] || { echo "tag $TAG != package.json v$VERSION"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - run: bun run typecheck
@@ -30,13 +41,13 @@ jobs:
         run: |
           mkdir -p release
           bun run build --arch=arm64
-          scripts/smoke.sh dist/diskboard
+          file dist/diskboard | grep -q arm64 || { file dist/diskboard; exit 1; }
           mv dist/Diskboard-*.zip release/
 
       - name: Build x64
         run: |
           bun run build --arch=x64
-          if arch -x86_64 /usr/bin/true 2>/dev/null; then arch -x86_64 scripts/smoke.sh dist/diskboard; else echo "Rosetta not available, skipping x64 smoke test"; fi
+          scripts/smoke.sh dist/diskboard
           mv dist/Diskboard-*.zip release/
 
       - name: Checksums
@@ -57,4 +68,8 @@ jobs:
 
           App 未经公证：首次打开请在「系统设置 → 隐私与安全性」里点「仍要打开」，再加入「完全磁盘访问权限」。详见 [中文说明](https://github.com/${{ github.repository }}/blob/main/README.zh-CN.md#安装)。
           NOTES
-          gh release create "$GITHUB_REF_NAME" release/* --title "diskboard $VERSION" --notes-file notes.md --generate-notes
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --verify-tag --title "diskboard $VERSION" --notes-file notes.md --generate-notes
+          fi

@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-latest
+    # Intel runner：GitHub 的 arm64 macOS 机器经常排不上队；在这里打出 x64 包可以原生跑冒烟测试
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
