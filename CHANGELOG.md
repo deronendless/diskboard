@@ -4,6 +4,8 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### Added
 
 - Unused git worktrees, such as the ones AI coding tools (Claude Code, Codex, Cursor) leave behind for each task. diskboard finds them through their main repository, including those inside `~/.codex` and `~/.cursor`, and shows the `git worktree remove` command, which refuses to remove uncommitted changes.
@@ -51,7 +53,8 @@ First public release.
 - Compare any two scans to find the folders that grew.
 - Demo mode with made-up data: `bun run demo`.
 
-[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/deronendless/diskboard/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/deronendless/diskboard/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/deronendless/diskboard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/deronendless/diskboard/compare/v1.0.1...v1.1.0
