@@ -41,6 +41,7 @@
     "dev": "bun --hot src/server/index.ts --dev",
     "demo": "DISKBOARD_DEMO=1 bun src/server/index.ts",
     "test": "bun test",
+    "test:ui": "bun scripts/ui-test.ts",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "icon": "bun scripts/icon.ts",

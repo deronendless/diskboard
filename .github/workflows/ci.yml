@@ -20,6 +20,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
+      # 演示模式 + 无头 Chrome（runner 自带）中英文各走一遍界面
+      - run: bun run test:ui
       - name: Build and smoke test
         run: |
           bun run build

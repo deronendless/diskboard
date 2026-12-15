@@ -47,6 +47,7 @@ bun install
 bun run dev        # hot reload / 热更新
 bun run demo       # made-up data, no scanning / 虚构数据，不扫描
 bun test
+bun run test:ui    # UI smoke test in demo mode, needs Google Chrome / 界面冒烟测试，需要 Chrome
 bun run typecheck
 bun run build      # dist/diskboard, dist/Diskboard.app and a zip / 打包
 bun run screenshots  # regenerate docs/en and docs/zh, needs Google Chrome / 重新生成 README 截图，需要 Chrome
@@ -67,7 +68,7 @@ The stack is Bun (`Bun.serve`, `bun:sqlite`, HTML imports) and React 19, with no
 
 Before opening a PR / 提 PR 之前：
 
-- `bun test` and `bun run typecheck` pass / 测试和类型检查都通过
+- `bun test`, `bun run test:ui` and `bun run typecheck` pass / 测试、界面测试和类型检查都通过
 - UI text goes in [`src/web/i18n.ts`](src/web/i18n.ts), in both `zh` and `en` / 界面文案放在 `src/web/i18n.ts`，中英文两份都要写
 - If you changed the server entry or the frontend, run `bun run build` and launch the built app once / 改了服务端入口或前端，要 `bun run build` 并实际启动一次打包产物
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything users will notice / 用户能感知到的改动，在 CHANGELOG.md 的 `## [Unreleased]` 下加一行
