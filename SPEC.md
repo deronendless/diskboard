@@ -37,7 +37,7 @@ macOS 本地磁盘看板：看清整个磁盘的目录和文件占用，标记�
 - 视觉方向「Arc 窗框」：
   - 整窗是柔和的渐变底（浅色紫 / 粉 / 青，深色紫 / 酒红 / 青绿），内容放在嵌在里面的圆角面板上；系统字体（苹方 / SF），数字等宽
   - 渐变（紫 → 粉 → 橙）只用在大数字、主按钮、已选面板和 logo
-  - Logo：渐变圆角方块里一块白色硬盘，面上一条渐变用量条和绿灯，右上角闪光表示清理干净；源文件 `assets/icon.svg`（大尺寸）和 `assets/icon-small.svg`（32px 及以下，去掉小闪光、线条加粗），网页标签和侧栏用 `src/web/favicon.svg`；改图标后运行 `bun scripts/icon.ts` 重新生成 `assets/AppIcon.icns`（需要本机装有 Chrome）
+  - Logo：渐变圆角方块里一块白色硬盘，面上一条渐变用量条和绿灯，右上角闪光表示清理干净；源文件 `assets/icon.svg`（大尺寸）和 `assets/icon-small.svg`（32px 及以下，去掉小闪光、线条加粗），网页标签和侧栏用 `src/web/favicon.svg`；改图标后运行 `bun run icon` 重新生成 `assets/AppIcon.icns`（需要本机装有 Chrome）
   - 分类色用经过色弱校验的固定顺序色板（开发 蓝、应用 橙、缓存 青绿、SDK 黄、系统 品红、媒体 绿、文档 紫、其他 灰），同一分类在所有页面同色；浅色和深色各有一套
   - 图标是圆角方块（squircle）里的线条图标，勾选框是圆形
 - 左侧栏：顶部是 logo 和名称；导航（磁盘 / 清理 / 历史，带数量角标）；「能清理」列表按规则汇总最大的 7 项，点一项跳到清理页并展开、滚动到那条规则；底部容量卡片显示可用 / 总量、容量条、扫描状态、重新扫描和退出
@@ -97,7 +97,8 @@ macOS 本地磁盘看板：看清整个磁盘的目录和文件占用，标记�
   - `dist/Diskboard.app`：上面的可执行文件加 Info.plist 和图标；`LSUIElement` 不显示 Dock 图标；ad-hoc 签名
   - `dist/Diskboard-<版本>-macos-<架构>.zip`
   - `--arch=arm64|x64` 指定架构，默认本机；Apple 芯片上可以交叉编译 Intel 版
-- 发布：推送 `v*` 标签后，GitHub Actions 在 Intel runner 上打出 arm64 和 x64 两个 zip（x64 跑 `scripts/smoke.sh` 演示模式冒烟测试，arm64 交叉编译后只检查架构），连同 SHA256 一起传到 Release；没跑成时可在 Actions 页面手动触发补发
+- 发布：推送 `v*` 标签后，GitHub Actions 在 Intel runner 上打出 arm64 和 x64 两个 zip（x64 跑 `scripts/smoke.sh` 演示模式冒烟测试，arm64 交叉编译后只检查架构），连同 SHA256 一起传到 Release；Release 说明取 CHANGELOG.md 里这个版本的那一段（`scripts/release-notes.ts`），没写就不发；没跑成时可在 Actions 页面手动触发补发
+- 截图：`bun run screenshots` 用演示模式启动服务，无头 Chrome 截中英文各三张（磁盘、清理、历史）到 `docs/en`、`docs/zh`
 - 单实例：数据目录的 `server.json`（权限 0600）记录 pid、端口和 token；再次启动时如果实例还活着，就打开它的网址后退出
 - 退出：侧栏底部的「退出」调用 `/api/shutdown`，取消扫描、清理 `server.json` 后结束进程；也响应 SIGINT/SIGTERM
 - 从 `.app` 启动时没有终端，输出写进数据目录的 `diskboard.log`（超过 5MB 清空）

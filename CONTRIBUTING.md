@@ -49,6 +49,8 @@ bun run demo       # made-up data, no scanning / 虚构数据，不扫描
 bun test
 bun run typecheck
 bun run build      # dist/diskboard, dist/Diskboard.app and a zip / 打包
+bun run screenshots  # regenerate docs/en and docs/zh, needs Google Chrome / 重新生成 README 截图，需要 Chrome
+bun run icon       # rebuild assets/AppIcon.icns from the SVGs, needs Google Chrome / 由 SVG 重新生成 App 图标
 ```
 
 The stack is Bun (`Bun.serve`, `bun:sqlite`, HTML imports) and React 19, with no other build tooling.
@@ -68,7 +70,19 @@ Before opening a PR / 提 PR 之前：
 - `bun test` and `bun run typecheck` pass / 测试和类型检查都通过
 - UI text goes in [`src/web/i18n.ts`](src/web/i18n.ts), in both `zh` and `en` / 界面文案放在 `src/web/i18n.ts`，中英文两份都要写
 - If you changed the server entry or the frontend, run `bun run build` and launch the built app once / 改了服务端入口或前端，要 `bun run build` 并实际启动一次打包产物
+- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything users will notice / 用户能感知到的改动，在 CHANGELOG.md 的 `## [Unreleased]` 下加一行
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), in English, e.g. `feat: add rule for Rust target folders` / 提交信息用英文，Conventional Commits 格式
+
+## Releasing / 发版
+
+1. Rename `## [Unreleased]` in CHANGELOG.md to `## [x.y.z] - date`, add a new empty `## [Unreleased]` and update the links at the bottom. / 把 CHANGELOG.md 的 `## [Unreleased]` 改成 `## [x.y.z] - 日期`，再加一个空的 `## [Unreleased]`，并更新文末链接。
+2. Set `version` in package.json, commit as `chore: release x.y.z`, then tag and push: / 改 package.json 的 `version`，提交 `chore: release x.y.z`，打标签并推送：
+
+   ```bash
+   git tag -a vx.y.z -m "diskboard x.y.z" && git push origin main vx.y.z
+   ```
+
+The release workflow builds both zips and uses that CHANGELOG section as the release notes. It stops if the section is missing. / 发版工作流会打包两个 zip，并用 CHANGELOG 里这一段作为 Release 说明；没写这一段就不会发布。
 
 ## Ground rules / 硬性约定
 

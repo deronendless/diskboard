@@ -34,6 +34,10 @@ jobs:
           [ "v$VERSION" = "$TAG" ] || { echo "tag $TAG != package.json v$VERSION"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      # 发版说明来自 CHANGELOG.md，没写这个版本的更新记录就不发
+      - name: Release notes
+        run: bun scripts/release-notes.ts "$VERSION" > notes.md && cat notes.md
+
       - run: bun run typecheck
       - run: bun test
 
@@ -58,18 +62,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<NOTES
-          ## Download
-
-          - Apple Silicon: \`Diskboard-$VERSION-macos-arm64.zip\`
-          - Intel: \`Diskboard-$VERSION-macos-x64.zip\`
-
-          The app is ad-hoc signed and not notarized. On first launch, allow it in **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -dr com.apple.quarantine /Applications/Diskboard.app\`. Then add it to **Full Disk Access**. See the [README](https://github.com/${{ github.repository }}#install).
-
-          App 未经公证：首次打开请在「系统设置 → 隐私与安全性」里点「仍要打开」，再加入「完全磁盘访问权限」。详见 [中文说明](https://github.com/${{ github.repository }}/blob/main/README.zh-CN.md#安装)。
-          NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" release/* --verify-tag --title "diskboard $VERSION" --notes-file notes.md --generate-notes
+            gh release create "$TAG" release/* --verify-tag --title "diskboard $VERSION" --notes-file notes.md
           fi
