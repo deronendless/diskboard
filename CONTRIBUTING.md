@@ -51,6 +51,7 @@ bun run test:ui    # UI smoke test in demo mode, needs Google Chrome / 界面冒
 bun run typecheck
 bun run build      # dist/diskboard, dist/Diskboard.app and a zip / 打包
 bun run screenshots  # regenerate docs/en and docs/zh, needs Google Chrome / 重新生成 README 截图，需要 Chrome
+bun run demo-gif   # record docs/*/demo.gif, also needs ffmpeg and gifsicle / 录 README 动图，还需要 ffmpeg 和 gifsicle
 bun run icon       # rebuild assets/AppIcon.icns from the SVGs, needs Google Chrome / 由 SVG 重新生成 App 图标
 ```
 

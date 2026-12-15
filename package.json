@@ -45,6 +45,7 @@
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "icon": "bun scripts/icon.ts",
-    "screenshots": "bun scripts/screenshots.ts"
+    "screenshots": "bun scripts/screenshots.ts",
+    "demo-gif": "bun scripts/demo-gif.ts"
   }
 }

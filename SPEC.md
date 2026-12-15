@@ -99,6 +99,7 @@ macOS 本地磁盘看板：看清整个磁盘的目录和文件占用，标记�
   - `--arch=arm64|x64` 指定架构，默认本机；Apple 芯片上可以交叉编译 Intel 版
 - 发布：推送 `v*` 标签后，GitHub Actions 在 Intel runner 上打出 arm64 和 x64 两个 zip（x64 跑 `scripts/smoke.sh` 演示模式冒烟测试，arm64 交叉编译后只检查架构），连同 SHA256 一起传到 Release；Release 说明取 CHANGELOG.md 里这个版本的那一段（`scripts/release-notes.ts`），没写就不发；没跑成时可在 Actions 页面手动触发补发
 - 截图：`bun run screenshots` 用演示模式启动服务，无头 Chrome 截中英文各三张（磁盘、清理、历史）到 `docs/en`、`docs/zh`
+- 动图：`bun run demo-gif` 用演示模式录约 30 秒的操作（逐层看占用 → 勾选清理项 → 确认框 → 历史对比），无头 Chrome 的 screencast 录帧、画一个假鼠标，ffmpeg 转 GIF 后用 gifsicle 压缩，中英文各一份 `docs/*/demo.gif`
 - 单实例：数据目录的 `server.json`（权限 0600）记录 pid、端口和 token；再次启动时如果实例还活着，就打开它的网址后退出
 - 退出：侧栏底部的「退出」调用 `/api/shutdown`，取消扫描、清理 `server.json` 后结束进程；也响应 SIGINT/SIGTERM
 - 从 `.app` 启动时没有终端，输出写进数据目录的 `diskboard.log`（超过 5MB 清空）

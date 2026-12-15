@@ -6,7 +6,7 @@ A local disk-usage dashboard for macOS. See where your space went and safely cle
 
 [中文说明](README.zh-CN.md)
 
-![Disk view](docs/en/disk.png)
+![Browse the disk, pick items to clean and compare scans](docs/en/demo.gif)
 
 ## Features
 
@@ -15,9 +15,9 @@ A local disk-usage dashboard for macOS. See where your space went and safely cle
 - **Compare over time.** Every scan is saved, so you can see which folders grew between any two scans.
 - **English and Chinese.** Follows your browser's language; switch it at the bottom of the sidebar.
 
-| Cleanup | History |
-|---|---|
-| ![Cleanup view](docs/en/clean.png) | ![History view](docs/en/history.png) |
+| Disk | Cleanup | History |
+|---|---|---|
+| ![Disk view](docs/en/disk.png) | ![Cleanup view](docs/en/clean.png) | ![History view](docs/en/history.png) |
 
 ## Safety
 
