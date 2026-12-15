@@ -42,6 +42,8 @@
     "demo": "DISKBOARD_DEMO=1 bun src/server/index.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun scripts/build.ts"
+    "build": "bun scripts/build.ts",
+    "icon": "bun scripts/icon.ts",
+    "screenshots": "bun scripts/screenshots.ts"
   }
 }
