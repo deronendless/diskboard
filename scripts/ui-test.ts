@@ -149,6 +149,8 @@ try {
       await waitFor(send, `document.querySelector(".dirtable .mark-col .icon-btn")`, "标记按钮");
       await click(send, ".dirtable .mark-col .icon-btn");
       await waitFor(send, `document.querySelector(".nav .count")?.textContent === "1"`, "侧栏数量 1");
+      // 目录行的标记状态要等重新取数后才更新，慢机器上会比侧栏晚一点
+      await waitFor(send, `document.querySelector(".dirtable .mark-col .icon-btn.on")`, "目录行显示已标记");
       await click(send, ".dirtable .mark-col .icon-btn.on");
       await waitFor(send, `!document.querySelector(".nav .count")`, "侧栏数量消失");
     });
