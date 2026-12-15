@@ -11,7 +11,7 @@ A local disk-usage dashboard for macOS. See where your space went and safely cle
 ## Features
 
 - **See where the space went.** Scans the whole data volume and measures real usage, the same as `du`. Drill down folder by folder.
-- **Get cleanup suggestions.** Built-in rules find Xcode data, simulators, Docker images, package caches, stale `node_modules` and virtual environments, chat app files, iPhone backups, old installers and more, each rated by risk.
+- **Get cleanup suggestions.** Built-in rules find Xcode data, simulators, Docker images, package caches, stale `node_modules` and virtual environments, git worktrees left by AI coding tools, huge log files, chat app files, iPhone backups, old installers and more, each rated by risk.
 - **Compare over time.** Every scan is saved, so you can see which folders grew between any two scans.
 - **English and Chinese.** Follows your browser's language; switch it at the bottom of the sidebar.
 

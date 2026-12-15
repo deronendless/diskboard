@@ -28,6 +28,8 @@ export interface Rule {
   olderThanDays?: number;
   /** 这些路径（相对匹配到的目录，例如 ../Cargo.toml、pyvenv.cfg）都存在才算匹配 */
   requires?: string[];
+  /** 匹配 git worktree：从主仓库 .git/worktrees/ 里登记的位置找，命令里可以用 {repo} 表示主仓库 */
+  worktrees?: boolean;
   cleanup: "trash" | "command" | "none";
   command?: string;
   hint?: string;
@@ -79,6 +81,8 @@ export interface EvalContext {
   now: number;
   /** 默认用 lstat 检查文件是否还在、是否归当前用户 */
   stat?: (path: string) => { uid: number } | null;
+  /** 读小文本文件（worktree 的 gitdir、locked），不存在时返回 null；默认读磁盘 */
+  readText?: (path: string) => string | null;
   uid?: number;
 }
 
@@ -100,7 +104,7 @@ function normalizeRule(raw: any): Rule {
   if (!raw?.id || !raw?.name) throw new Error(`rule needs an id and a name: ${JSON.stringify(raw)}`);
   if (!CATEGORY_IDS.includes(raw.category)) throw new Error(`rule ${raw.id}: invalid category: ${raw.category}`);
   if (!["safe", "caution", "danger", "info"].includes(raw.risk)) throw new Error(`rule ${raw.id}: invalid risk: ${raw.risk}`);
-  if (!raw.paths && !raw.files) throw new Error(`rule ${raw.id}: needs paths or files`);
+  if (!raw.paths && !raw.files && !raw.worktrees) throw new Error(`rule ${raw.id}: needs paths, files or worktrees`);
   const cleanup = raw.cleanup ?? "none";
   if (!["trash", "command", "none"].includes(cleanup)) throw new Error(`rule ${raw.id}: invalid cleanup: ${cleanup}`);
   return {
@@ -122,6 +126,7 @@ function normalizeRule(raw: any): Rule {
     minSize: parseSize(raw.minSize),
     olderThanDays: raw.olderThanDays,
     requires: raw.requires == null ? undefined : [raw.requires].flat().map(String),
+    worktrees: raw.worktrees === true ? true : undefined,
     // danger 和 info 规则永远不提供清理动作
     cleanup: raw.risk === "danger" || raw.risk === "info" ? "none" : cleanup,
     command: raw.command,
@@ -282,33 +287,83 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
     return out;
   };
 
+  const readText =
+    ctx.readText ??
+    ((p: string) => {
+      try {
+        return readFileSync(p, "utf8");
+      } catch {
+        return null;
+      }
+    });
+
+  /**
+   * 找出所有 git worktree：主仓库的 .git/worktrees/<名字>/gitdir 里写着 worktree 的位置（…/.git），
+   * 裸仓库则是 <仓库>/worktrees/<名字>/gitdir。加了锁（locked 文件）的跳过。
+   */
+  let worktreeCache: { row: DirRow; repo: string }[] | null = null;
+  const worktreeDirs = () => {
+    if (worktreeCache) return worktreeCache;
+    const out: { row: DirRow; repo: string }[] = [];
+    const seen = new Set<number>();
+    for (const wt of src.dirsNamed("worktrees")) {
+      rowCache.set(wt.id, wt);
+      if (wt.parentId == null) continue;
+      const parent = rowOf(wt.parentId);
+      if (!parent) continue;
+      const parentPath = pathOf(parent.id);
+      const repo = parent.name === ".git" ? parentPath.slice(0, parentPath.lastIndexOf("/")) || "/" : parentPath;
+      const wtPath = pathOf(wt.id);
+      for (const entry of src.children(wt.id, 10_000)) {
+        const gitdir = readText(`${wtPath}/${entry.name}/gitdir`)?.trim();
+        if (!gitdir || !gitdir.endsWith("/.git")) continue;
+        if (readText(`${wtPath}/${entry.name}/locked`) != null) continue;
+        const dir = gitdir.slice(0, -"/.git".length);
+        if (!dir.startsWith("/") || /[*?]/.test(dir)) continue;
+        for (const row of resolveDirs(dir)) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          out.push({ row, repo });
+        }
+      }
+    }
+    return (worktreeCache = out);
+  };
+
   const excludes = (rule: Rule) => (rule.exclude ?? []).map((e) => globToRegExp(expandHome(e, ctx.home)));
   const isExcluded = (res: RegExp[], p: string) => res.some((re) => re.test(p));
 
   // ---- 清理建议 ----
   const matches: RuleMatch[] = [];
   const claimed = new Set<string>(); // 已匹配的路径
+  const dangerClaimed = new Set<string>(); // 其中来自危险规则的
   const claimedAncestors = new Set<string>(); // 已匹配路径的所有祖先
   const ancestorsOf = (p: string) => {
     const out: string[] = [];
     for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) out.push(p.slice(0, i));
     return out;
   };
-  const claim = (m: RuleMatch) => {
+  /** inDanger：允许落在危险规则目录里面（worktree 用 git 命令清理，git 会拒绝删有改动的） */
+  const claim = (m: RuleMatch, risk: Risk, inDanger = false) => {
     if (claimed.has(m.path) || claimedAncestors.has(m.path)) return false;
-    if (ancestorsOf(m.path).some((a) => claimed.has(a))) return false;
+    if (ancestorsOf(m.path).some((a) => claimed.has(a) && !(inDanger && dangerClaimed.has(a)))) return false;
     claimed.add(m.path);
+    if (risk === "danger") dangerClaimed.add(m.path);
     ancestorsOf(m.path).forEach((a) => claimedAncestors.add(a));
     return true;
   };
-  const expand = (cmd: string | undefined, path: string, name: string) =>
-    cmd?.replaceAll("{path}", `'${path.replaceAll("'", "'\\''")}'`).replaceAll("{name}", name);
+  const quote = (p: string) => `'${p.replaceAll("'", "'\\''")}'`;
+  const expand = (cmd: string | undefined, path: string, name: string, repo?: string) =>
+    cmd
+      ?.replaceAll("{path}", quote(path))
+      .replaceAll("{name}", name)
+      .replaceAll("{repo}", repo ? quote(repo) : "{repo}");
 
   for (const rule of rules) {
     if (rule.risk === "info") continue;
     const ex = excludes(rule);
     const minSize = rule.minSize ?? 0;
-    let found: RuleMatch[] = [];
+    let found: (RuleMatch & { repo?: string })[] = [];
 
     if (rule.files) {
       const f = rule.files;
@@ -324,6 +379,14 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
         if (!under.some((u) => path.startsWith(u + "/"))) continue;
         if (isExcluded(ex, path)) continue;
         found.push({ ruleId: rule.id, path, name: file.name, kind: "file", size: file.size, mtime: file.mtime, files: 1, owned: false });
+      }
+    } else if (rule.worktrees) {
+      const cutoff = rule.olderThanDays != null ? ctx.now - rule.olderThanDays * DAY : Infinity;
+      for (const { row: d, repo } of worktreeDirs()) {
+        if (d.size < minSize || d.mtime > cutoff) continue;
+        const path = pathOf(d.id);
+        if (isExcluded(ex, path)) continue;
+        found.push({ ruleId: rule.id, path, name: d.name, kind: "dir", size: d.size, mtime: d.mtime, files: d.files, owned: false, repo });
       }
     } else {
       const cutoff = rule.olderThanDays != null ? ctx.now - rule.olderThanDays * DAY : Infinity;
@@ -344,9 +407,10 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
       const st = stat(m.path);
       if (!st) continue; // 扫描之后已经不在了
       if (rule.requires && !rule.requires.every((r) => stat(join(m.path, r)))) continue;
-      if (!claim(m)) continue;
+      if (!claim(m, rule.risk, rule.worktrees)) continue;
       m.owned = st.uid === uid;
-      if (rule.cleanup === "command") m.command = expand(rule.command, m.path, m.name);
+      if (rule.cleanup === "command") m.command = expand(rule.command, m.path, m.name, m.repo);
+      delete m.repo;
       matches.push(m);
       kept++;
     }
@@ -355,11 +419,10 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
   // ---- 分类汇总（innermost wins） ----
   const classified = new Map<string, { size: number; category: CategoryId }>();
   for (const rule of rules) {
-    for (const pattern of rule.paths ?? []) {
-      for (const d of resolveDirs(pattern)) {
-        const p = pathOf(d.id);
-        if (!classified.has(p)) classified.set(p, { size: d.size, category: rule.category });
-      }
+    const dirs = rule.worktrees ? worktreeDirs().map((w) => w.row) : (rule.paths ?? []).flatMap((pattern) => resolveDirs(pattern));
+    for (const d of dirs) {
+      const p = pathOf(d.id);
+      if (!classified.has(p)) classified.set(p, { size: d.size, category: rule.category });
     }
   }
   const exclusive = new Map<string, number>();

@@ -65,8 +65,15 @@ function tree(v: 0 | 1): Spec {
         ".android": { avd: { "Pixel_8_API_35.avd": 14.2 } },
         ".bun": { install: { cache: 3.4 } },
         ".claude": 0.8,
+        ".codex": {
+          sessions: 0.4,
+          worktrees: {
+            "web-app-fix-login": { node_modules: 1.4, src: 0.3 },
+            "web-app-add-search": { node_modules: 1.3, src: 0.3 },
+          },
+        },
         Projects: {
-          "web-app": { node_modules: 1.4, src: 0.3 },
+          "web-app": { node_modules: 1.4, src: 0.3, ".git": { objects: 0.2, worktrees: { "fix-login": 0, "add-search": 0 } } },
           "old-site": { node_modules: 0.7, src: 0.1 },
           api: { node_modules: 0.9, src: 0.2 },
           mobile: 6.1,
@@ -117,6 +124,7 @@ const FILES: FileSpec = {
   "/Users/demo/Library/Containers/com.docker.docker": [["Docker.raw", 0, 1]],
   "/Users/demo/.android/avd/Pixel_8_API_35.avd": [["userdata-qemu.img", 6.4, 20]],
   "/Users/demo/Projects/rust-cli": [["Cargo.toml", 0, 75]],
+  "/Users/demo/Projects/api": [["server.log", 4.2, 0]],
   "/Users/demo/Documents": [["design-assets.zip", 3.1, 260], ["taxes-2024.pdf", 0.02, 200]],
   "/private/var/vm": [["sleepimage", 2.0, 1], ["swapfile0", 2.0, 1]],
 };
@@ -127,9 +135,17 @@ const AGES: AgeSpec = {
   "/Users/demo/Projects/web-app/node_modules": 3,
   "/Users/demo/Library/Developer/Xcode/Archives": 120,
   "/Users/demo/Projects/rust-cli": 75,
+  "/Users/demo/.codex/worktrees": 24,
   "/Users/demo/Projects/ml-notes": 50,
   "/Users/demo/Library/Application Support/MobileSync/Backup": 300,
 };
+
+/** 演示用的 worktree 登记：主仓库 .git/worktrees/<名字>/gitdir 的内容 */
+const GITDIRS: Record<string, string> = {
+  "/Users/demo/Projects/web-app/.git/worktrees/fix-login/gitdir": "/Users/demo/.codex/worktrees/web-app-fix-login/.git\n",
+  "/Users/demo/Projects/web-app/.git/worktrees/add-search/gitdir": "/Users/demo/.codex/worktrees/web-app-add-search/.git\n",
+};
+export const demoReadText = (path: string) => GITDIRS[path] ?? null;
 
 /** 下载里的 Xcode 安装包只在旧快照里，新快照已经删了；Docker.raw 跟着 Docker 目录变 */
 function filesFor(v: 0 | 1): FileSpec {

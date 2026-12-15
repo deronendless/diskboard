@@ -4,6 +4,11 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+### Added
+
+- Unused git worktrees, such as the ones AI coding tools (Claude Code, Codex, Cursor) leave behind for each task. diskboard finds them through their main repository, including those inside `~/.codex` and `~/.cursor`, and shows the `git worktree remove` command, which refuses to remove uncommitted changes.
+- Log files over 1 GB anywhere in your home folder, such as a database error log that keeps growing.
+
 ## [1.2.1] - 2026-12-15
 
 ### Added

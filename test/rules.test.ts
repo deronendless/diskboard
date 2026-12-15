@@ -254,6 +254,67 @@ describe("内置规则", () => {
   });
 });
 
+describe("git worktree 和超大日志", () => {
+  const builtIn = parseRules(defaultRulesText);
+  const src = fakeSource(
+    {
+      Users: [3000 * MB, 0, {
+        me: [3000 * MB, 0, {
+          Code: [1400 * MB, 0, {
+            app: [1100 * MB, 0, {
+              ".git": [10 * MB, 0, {
+                worktrees: [1 * MB, 0, { "fix-a": [0, 0], busy: [0, 0], "locked-one": [0, 0], gone: [0, 0] }],
+              }],
+            }],
+            "bare.git": [10 * MB, 0, { worktrees: [1 * MB, 0, { x: [0, 0] }] }],
+          }],
+          // AI 工具自己的 worktrees 目录：不是 git 的登记目录，里面没有 gitdir
+          ".codex": [1200 * MB, 0, {
+            worktrees: [1200 * MB, 0, {
+              "fix-a": [400 * MB, 40, { node_modules: [350 * MB, 40] }],
+              busy: [400 * MB, 2],
+              "locked-one": [400 * MB, 40],
+            }],
+          }],
+          "wt-bare": [300 * MB, 40],
+        }],
+      }],
+    },
+    [
+      { dir: "/Users/me/Code/app", name: "mysql.err", size: 3000 * MB, ageDays: 0 },
+      { dir: "/Users/me/Code/app", name: "dev.log", size: 500 * MB, ageDays: 0 },
+      { dir: "/Users/me/Code/app", name: "dump.txt", size: 2000 * MB, ageDays: 0 },
+    ],
+  );
+  const text: Record<string, string> = {
+    "/Users/me/Code/app/.git/worktrees/fix-a/gitdir": "/Users/me/.codex/worktrees/fix-a/.git\n",
+    "/Users/me/Code/app/.git/worktrees/busy/gitdir": "/Users/me/.codex/worktrees/busy/.git\n",
+    "/Users/me/Code/app/.git/worktrees/locked-one/gitdir": "/Users/me/.codex/worktrees/locked-one/.git\n",
+    "/Users/me/Code/app/.git/worktrees/locked-one/locked": "",
+    "/Users/me/Code/app/.git/worktrees/gone/gitdir": "/Users/me/.codex/worktrees/gone/.git\n",
+    "/Users/me/Code/bare.git/worktrees/x/gitdir": "/Users/me/wt-bare/.git\n",
+  };
+  const ev = evaluate(src, builtIn, { ...ctx, readText: (p: string) => text[p] ?? null });
+  const of = (id: string) => ev.matches.filter((m) => m.ruleId === id);
+
+  test("从主仓库的登记找到闲置的 worktree，跳过最近改过的、加锁的和已经不在的", () => {
+    expect(of("git-worktrees").map((m) => m.path)).toEqual(["/Users/me/.codex/worktrees/fix-a", "/Users/me/wt-bare"]);
+    // 整个 worktree 已经列出，里面的 node_modules 不再单独列
+    expect(ev.matches.some((m) => m.path.startsWith("/Users/me/.codex/worktrees/fix-a/"))).toBe(false);
+  });
+
+  test("命令里带上主仓库，裸仓库也能用", () => {
+    expect(of("git-worktrees").map((m) => m.command)).toEqual([
+      "git -C '/Users/me/Code/app' worktree remove '/Users/me/.codex/worktrees/fix-a'",
+      "git -C '/Users/me/Code/bare.git' worktree remove '/Users/me/wt-bare'",
+    ]);
+  });
+
+  test("超大日志：1GB 以上的 .log / .err / .out，不管多新", () => {
+    expect(of("big-logs").map((m) => m.path)).toEqual(["/Users/me/Code/app/mysql.err"]);
+  });
+});
+
 describe("checkTrashTarget", () => {
   const rules = parseRules(rulesYaml);
   const tctx = { home: HOME, uid: 501, dataDir: `${HOME}/Library/Application Support/diskboard`, rules };

@@ -22,6 +22,7 @@
 #   minSize      小于此大小的不列出，例如 10MB、1GB / skip anything smaller, e.g. 10MB, 1GB
 #   olderThanDays  子树内最后修改时间早于 N 天才列出 / only list it if nothing inside changed in N days
 #   requires     相对匹配目录的路径，都存在才算匹配，例如 ../Cargo.toml / paths relative to the match that must exist, e.g. ../Cargo.toml
+#   worktrees    true 表示匹配 git worktree（从主仓库登记的位置找），命令里 {repo} 是主仓库 / true matches git worktrees found through their main repo; {repo} in the command is the main repo
 #   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理 (trash / show a command / no cleanup)
 #   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位 / the command for cleanup: command; {path} and {name} are filled in
 #   hint         补充说明 / extra note
@@ -529,6 +530,23 @@ rules:
       description: Apps' cache folders. Apps rebuild them as needed; quit an app before cleaning its cache.
 
   # ---------- 项目依赖 ----------
+  # 放在 node_modules 等规则前面：闲置的 worktree 整个列出，不再拆成里面的依赖目录
+  - id: git-worktrees
+    name: 闲置的 git worktree
+    category: dev
+    risk: caution
+    description: git worktree 是同一个仓库的额外工作目录。Claude Code、Codex、Cursor 等 AI 编程工具常为每个任务开一个，任务结束后连同里面装的依赖一起留在磁盘上。这里列出 14 天没有改动的。
+    worktrees: true
+    minSize: 50MB
+    olderThanDays: 14
+    cleanup: command
+    command: git -C {repo} worktree remove {path}
+    hint: git 会先检查有没有未提交的改动，有就拒绝删除；确认不要这些改动再加 --force。分支和提交不受影响。
+    en:
+      name: Unused git worktrees
+      description: Git worktrees are extra working folders of a repository. AI coding tools such as Claude Code, Codex and Cursor often open one per task and leave it behind, dependencies included. These haven't changed in 14 days.
+      hint: Git refuses to remove a worktree with uncommitted changes; add --force only if you don't need them. Branches and commits are kept.
+
   - id: node-modules
     name: 闲置的 node_modules
     category: dev
@@ -639,6 +657,25 @@ rules:
     en:
       name: System logs
       description: Logs written by the system and services. They're owned by root, so cleaning them needs admin rights.
+
+  - id: big-logs
+    name: 超大日志文件
+    category: system
+    risk: caution
+    description: 1GB 以上的日志文件。数据库、开发服务器或后台任务出错时可能不停地写日志，几个小时就能写满磁盘。
+    files:
+      under:
+        - "~"
+        - /opt/homebrew/var
+        - /usr/local/var
+      ext: [.log, .err, .out]
+    minSize: 1GB
+    cleanup: trash
+    hint: 如果还有程序在写这个文件，移到废纸篓也腾不出空间。先在终端用 lsof 加文件路径找到是哪个进程，停掉它再清理。
+    en:
+      name: Huge log files
+      description: Log files over 1 GB. A database, dev server or background job stuck on an error can keep writing logs and fill the disk in hours.
+      hint: If a program is still writing to the file, moving it to the Trash frees nothing. Find the process with lsof and the file path in Terminal, and stop it first.
 
   # ---------- 下载与废纸篓 ----------
   - id: old-installers

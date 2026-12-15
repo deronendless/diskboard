@@ -7,7 +7,7 @@ import index from "../web/index.html";
 import pkg from "../../package.json";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstance } from "./instance";
-import { DEMO_HOME, seedDemo } from "./demo";
+import { DEMO_HOME, demoReadText, seedDemo } from "./demo";
 import { diffChildren, hotspots } from "./diff";
 import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
 import type { ErrorCode } from "./errors";
@@ -80,7 +80,7 @@ function evaluationFor(r: SnapshotReader): Evaluation {
   let ev = evalCache.get(key);
   if (!ev) {
     const t0 = Date.now();
-    ev = evaluate(r, rules, demo ? { home: DEMO_HOME, now: Date.now(), uid, stat: () => ({ uid }) } : defaultContext());
+    ev = evaluate(r, rules, demo ? { home: DEMO_HOME, now: Date.now(), uid, stat: () => ({ uid }), readText: demoReadText } : defaultContext());
     console.log(`规则求值：快照 ${r.meta.id}，${ev.matches.length} 条建议，用时 ${Date.now() - t0}ms`);
     evalCache.clear();
     evalCache.set(key, ev);
