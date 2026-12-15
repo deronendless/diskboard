@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: diskboard 版本 / Version
-      placeholder: "0.1.0（鼠标停在侧栏「退出」上能看到 / hover the Quit button in the sidebar）"
+      placeholder: "1.0.0（鼠标停在侧栏「退出」上能看到 / hover the Quit button in the sidebar）"
     validations:
       required: true
   - type: input
