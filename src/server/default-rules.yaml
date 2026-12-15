@@ -21,6 +21,7 @@
 #                match files instead: under (folders), ext (extensions), minSize, olderThanDays, by (mtime/atime)
 #   minSize      小于此大小的不列出，例如 10MB、1GB / skip anything smaller, e.g. 10MB, 1GB
 #   olderThanDays  子树内最后修改时间早于 N 天才列出 / only list it if nothing inside changed in N days
+#   requires     相对匹配目录的路径，都存在才算匹配，例如 ../Cargo.toml / paths relative to the match that must exist, e.g. ../Cargo.toml
 #   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理 (trash / show a command / no cleanup)
 #   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位 / the command for cleanup: command; {path} and {name} are filled in
 #   hint         补充说明 / extra note
@@ -75,15 +76,17 @@ rules:
     name: Docker 虚拟磁盘
     category: dev
     risk: caution
-    description: Docker Desktop 的虚拟磁盘，里面是镜像、容器和数据卷。直接删文件会丢掉所有容器数据。
+    description: Docker Desktop、OrbStack 或 Colima 的虚拟磁盘，里面是镜像、容器和数据卷。直接删文件会丢掉所有容器数据。
     paths:
       - ~/Library/Containers/com.docker.docker
+      - ~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data
+      - ~/.colima
     cleanup: command
     command: docker system df && docker system prune -a
     hint: prune -a 会删除所有未使用的镜像、停止的容器和构建缓存；数据卷需要另加 --volumes。
     en:
       name: Docker disk image
-      description: Docker Desktop's virtual disk with your images, containers and volumes. Deleting the file loses all container data.
+      description: The virtual disk of Docker Desktop, OrbStack or Colima, with your images, containers and volumes. Deleting the file loses all container data.
       hint: prune -a removes all unused images, stopped containers and build cache. Add --volumes to remove volumes too.
 
   # ---------- 模拟器与 SDK ----------
@@ -182,6 +185,95 @@ rules:
       name: Android emulators
       description: Android emulator images and data. You'll need to create them again in Android Studio.
 
+  - id: xcode-previews
+    name: SwiftUI 预览模拟器
+    category: sdk
+    risk: safe
+    description: Xcode 为 SwiftUI 预览单独创建的模拟器设备，下次预览时会重新创建。
+    paths:
+      - ~/Library/Developer/Xcode/UserData/Previews
+    minSize: 100MB
+    cleanup: command
+    command: xcrun simctl --set previews delete all
+    en:
+      name: SwiftUI preview simulators
+      description: Simulator devices Xcode creates for SwiftUI previews. They're created again the next time you preview.
+
+  - id: android-system-images
+    name: Android 系统镜像
+    category: sdk
+    risk: caution
+    description: Android SDK 下载的模拟器系统镜像，每个 API 版本一份，常常好几 GB。不再用的版本可以删，需要时在 Android Studio 的 SDK Manager 里重新下载。
+    paths:
+      - ~/Library/Android/sdk/system-images/*
+    minSize: 500MB
+    cleanup: trash
+    en:
+      name: Android system images
+      description: Emulator system images downloaded by the Android SDK, one per API level and often several GB each. Remove the levels you no longer use; Android Studio's SDK Manager can download them again.
+
+  - id: iphone-backups
+    name: iPhone 和 iPad 备份
+    category: other
+    risk: caution
+    description: 用 Finder 备份到这台 Mac 的 iPhone、iPad 完整备份，每个设备一份。旧设备的备份通常可以删；删之前确认不再需要用它恢复。
+    paths:
+      - ~/Library/Application Support/MobileSync/Backup/*
+    minSize: 500MB
+    cleanup: trash
+    hint: 也可以在 Finder 里选中设备，点「管理备份」删除。
+    en:
+      name: iPhone and iPad backups
+      description: Full backups of iPhones and iPads made with Finder, one per device. Backups of old devices can usually go; make sure you won't need to restore from them.
+      hint: You can also select the device in Finder and click Manage Backups.
+
+  # ---------- 聊天软件（只展示，在软件里清理） ----------
+  - id: wechat-files
+    name: 微信聊天文件
+    category: apps
+    risk: caution
+    description: 微信的聊天记录、图片、视频和收到的文件。直接删目录会让微信里的记录打不开。
+    paths:
+      - ~/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files
+      - ~/Library/Containers/com.tencent.xinWeChat/Data/Library/Application Support/com.tencent.xinWeChat
+    minSize: 500MB
+    cleanup: none
+    hint: 在微信「设置 → 通用 → 存储空间」里按聊天清理。
+    en:
+      name: WeChat chat files
+      description: WeChat's chat history, photos, videos and received files. Deleting the folder breaks them inside WeChat.
+      hint: Clean them per chat in WeChat under Settings → General → Storage.
+
+  - id: qq-files
+    name: QQ 聊天文件
+    category: apps
+    risk: caution
+    description: QQ 的聊天记录、图片、视频和收到的文件。直接删目录会让 QQ 里的记录打不开。
+    paths:
+      - ~/Library/Containers/com.tencent.qq/Data/Library/Application Support/QQ
+    minSize: 500MB
+    cleanup: none
+    hint: 在 QQ 的设置里找「存储空间管理」清理。
+    en:
+      name: QQ chat files
+      description: QQ's chat history, photos, videos and received files. Deleting the folder breaks them inside QQ.
+      hint: Use the storage management option in QQ's settings.
+
+  - id: wecom-files
+    name: 企业微信聊天文件
+    category: apps
+    risk: caution
+    description: 企业微信的聊天记录和收到的文件。直接删目录会让企业微信里的记录打不开。
+    paths:
+      - ~/Library/Containers/com.tencent.WeWorkMac/Data/Documents/Profiles
+    minSize: 500MB
+    cleanup: none
+    hint: 在企业微信的设置里清理缓存和文件。
+    en:
+      name: WeCom chat files
+      description: WeCom's chat history and received files. Deleting the folder breaks them inside WeCom.
+      hint: Clear the cache and files in WeCom's settings.
+
   # ---------- 包管理器缓存（特定规则放在通用缓存前面） ----------
   - id: homebrew-cache
     name: Homebrew 缓存
@@ -240,6 +332,97 @@ rules:
       name: Bun cache
       description: Bun's install cache.
 
+  - id: yarn-cache
+    name: Yarn 缓存
+    category: cache
+    risk: safe
+    description: Yarn 下载的包，删除后安装依赖时会重新下载。
+    paths:
+      - ~/Library/Caches/Yarn
+      - ~/.yarn/berry/cache
+    minSize: 10MB
+    cleanup: command
+    command: yarn cache clean
+    en:
+      name: Yarn cache
+      description: Packages downloaded by Yarn. They're downloaded again when you install.
+
+  - id: cocoapods-cache
+    name: CocoaPods 缓存
+    category: cache
+    risk: safe
+    description: CocoaPods 下载的依赖，删除后 pod install 时会重新下载。
+    paths:
+      - ~/Library/Caches/CocoaPods
+    minSize: 10MB
+    cleanup: command
+    command: pod cache clean --all
+    en:
+      name: CocoaPods cache
+      description: Pods downloaded by CocoaPods. They're downloaded again on pod install.
+
+  - id: conda-pkgs
+    name: Conda 包缓存
+    category: cache
+    risk: safe
+    description: Conda 下载的安装包和解压后的副本，已装进环境的包不受影响。
+    paths:
+      - ~/miniconda3/pkgs
+      - ~/anaconda3/pkgs
+      - ~/miniforge3/pkgs
+      - ~/mambaforge/pkgs
+      - ~/opt/miniconda3/pkgs
+      - ~/opt/anaconda3/pkgs
+    minSize: 100MB
+    cleanup: command
+    command: conda clean --all
+    en:
+      name: Conda package cache
+      description: Packages downloaded and unpacked by Conda. Packages already installed in your environments aren't affected.
+
+  - id: go-modcache
+    name: Go 模块缓存
+    category: cache
+    risk: safe
+    description: Go 下载的依赖模块，删除后构建时会重新下载。
+    paths:
+      - ~/go/pkg/mod
+    minSize: 100MB
+    cleanup: command
+    command: go clean -modcache
+    en:
+      name: Go module cache
+      description: Modules downloaded by Go. They're downloaded again when you build.
+
+  - id: pub-cache
+    name: Flutter / Dart 包缓存
+    category: cache
+    risk: safe
+    description: pub 下载的 Flutter 和 Dart 包，删除后 pub get 时会重新下载。
+    paths:
+      - ~/.pub-cache
+    minSize: 100MB
+    cleanup: command
+    command: dart pub cache clean
+    en:
+      name: Flutter / Dart package cache
+      description: Flutter and Dart packages downloaded by pub. They're downloaded again on pub get.
+
+  - id: cargo-registry
+    name: Cargo 下载缓存
+    category: cache
+    risk: safe
+    description: Cargo 下载的 crate 压缩包、解压的源码和 git 依赖，删除后构建时会重新下载。
+    paths:
+      - ~/.cargo/registry/cache
+      - ~/.cargo/registry/src
+      - ~/.cargo/git/checkouts
+    minSize: 100MB
+    cleanup: trash
+    en:
+      name: Cargo download cache
+      description: Crates, unpacked sources and git dependencies downloaded by Cargo. They're downloaded again when you build.
+
   - id: gradle-cache
     name: Gradle 缓存
     category: cache
@@ -280,6 +463,58 @@ rules:
       name: Command-line tool caches (~/.cache)
       description: Caches of tools such as uv, pip and Hugging Face. They're downloaded again when needed; model caches can be large and slow to download.
 
+  - id: jetbrains-old
+    name: JetBrains 旧版本数据
+    category: dev
+    risk: caution
+    description: JetBrains IDE 升级后留下的旧版本设置、缓存和日志，90 天没有改动过。确认不再用这些旧版本后可以删除。
+    paths:
+      - ~/Library/Application Support/JetBrains/*
+      - ~/Library/Caches/JetBrains/*
+      - ~/Library/Logs/JetBrains/*
+    exclude:
+      - ~/Library/Application Support/JetBrains/Toolbox/**
+    minSize: 50MB
+    olderThanDays: 90
+    cleanup: trash
+    hint: 在 IDE 的「Help → Delete Leftover IDE Directories」里也能清理。
+    en:
+      name: Old JetBrains IDE data
+      description: Settings, caches and logs left by older JetBrains IDE versions, unchanged for 90 days. Remove them once you no longer use those versions.
+      hint: You can also use Help → Delete Leftover IDE Directories in the IDE.
+
+  - id: container-caches
+    name: 沙盒应用缓存
+    category: cache
+    risk: safe
+    description: 从 App Store 等渠道安装的沙盒应用（微信、QQ 等）的缓存，删除后应用会按需重建。应用正在运行时最好先退出。
+    paths:
+      - ~/Library/Containers/*/Data/Library/Caches
+      - ~/Library/Group Containers/*/Library/Caches
+    minSize: 50MB
+    cleanup: trash
+    en:
+      name: Sandboxed app caches
+      description: Caches of sandboxed apps (such as App Store apps, WeChat and QQ). Apps rebuild them as needed; quit an app before cleaning its cache.
+
+  - id: web-caches
+    name: 应用的网页缓存
+    category: cache
+    risk: safe
+    description: VS Code、Slack 等基于网页技术的应用存放的缓存，删除后会自动重建。应用正在运行时最好先退出。
+    paths:
+      - ~/Library/Application Support/*/Cache
+      - ~/Library/Application Support/*/Code Cache
+      - ~/Library/Application Support/*/GPUCache
+      - ~/Library/Application Support/*/CachedData
+      - ~/Library/Application Support/*/CachedExtensionVSIXs
+      - ~/Library/Application Support/*/Service Worker/CacheStorage
+    minSize: 50MB
+    cleanup: trash
+    en:
+      name: App web caches
+      description: Caches kept by apps built on web technology, such as VS Code and Slack. They're rebuilt automatically; quit an app before cleaning its cache.
+
   - id: app-caches
     name: 应用缓存
     category: cache
@@ -310,6 +545,43 @@ rules:
     en:
       name: Unused node_modules
       description: Project dependency folders not changed in 30 days. Run install to get them back.
+
+  - id: rust-target
+    name: 闲置的 Rust 编译产物
+    category: dev
+    risk: safe
+    description: Rust 项目里 30 天没有修改过的 target 目录，需要时 cargo build 会重新生成。
+    paths:
+      - ~/**/target
+    exclude:
+      - ~/Library/**
+      - ~/.*/**
+    requires: ../Cargo.toml
+    minSize: 50MB
+    olderThanDays: 30
+    cleanup: trash
+    en:
+      name: Unused Rust build output
+      description: target folders in Rust projects not changed in 30 days. cargo build creates them again.
+
+  - id: python-venvs
+    name: 闲置的 Python 虚拟环境
+    category: dev
+    risk: caution
+    description: 30 天没有修改过的 .venv / venv 虚拟环境。有 requirements.txt 或 pyproject.toml 的项目可以用 uv sync 或 pip install 重建；没记录依赖的先确认。
+    paths:
+      - ~/**/.venv
+      - ~/**/venv
+    exclude:
+      - ~/Library/**
+      - ~/.*/**
+    requires: pyvenv.cfg
+    minSize: 50MB
+    olderThanDays: 30
+    cleanup: trash
+    en:
+      name: Unused Python virtual environments
+      description: .venv and venv environments not changed in 30 days. Projects with requirements.txt or pyproject.toml can rebuild them with uv sync or pip install; check the others first.
 
   # ---------- 版本管理器 ----------
   - id: nvm-versions

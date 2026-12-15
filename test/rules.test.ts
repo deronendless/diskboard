@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { evaluate, globToRegExp, parseRules, parseSize, type RuleSource } from "../src/server/rules";
 import { checkTrashTarget } from "../src/server/cleaner";
+import defaultRulesText from "../src/server/default-rules.yaml" with { type: "text" };
 import type { DirRow, FileRow } from "../src/server/store";
 
 const HOME = "/Users/me";
@@ -210,6 +211,46 @@ describe("evaluate", () => {
     });
     expect(ev2.matches.some((m) => m.path.endsWith("com.foo"))).toBe(false);
     expect(ev2.matches.find((m) => m.ruleId === "backup")!.owned).toBe(false);
+  });
+});
+
+describe("内置规则", () => {
+  const builtIn = parseRules(defaultRulesText);
+  const old = 60;
+  const src = fakeSource({
+    Users: [2000 * MB, 0, {
+      me: [2000 * MB, 0, {
+        Code: [1500 * MB, 0, {
+          rs: [300 * MB, old, { target: [300 * MB, old] }],
+          notes: [200 * MB, old, { target: [200 * MB, old] }],
+          py: [300 * MB, old, { ".venv": [300 * MB, old] }],
+          site: [200 * MB, old, { venv: [200 * MB, old] }],
+        }],
+        Library: [500 * MB, 0, {
+          "Application Support": [500 * MB, 0, {
+            Claude: [200 * MB, 0, { Cache: [200 * MB, 0] }],
+            Code: [300 * MB, 0, { CachedData: [300 * MB, 0] }],
+          }],
+        }],
+      }],
+    }],
+  });
+  // 只有 rs 旁边有 Cargo.toml，只有 py/.venv 里有 pyvenv.cfg
+  const present = new Set(["/Users/me/Code/rs/Cargo.toml", "/Users/me/Code/py/.venv/pyvenv.cfg"]);
+  const ev = evaluate(src, builtIn, {
+    ...ctx,
+    stat: (p: string) => (/Cargo\.toml$|pyvenv\.cfg$/.test(p) && !present.has(p) ? null : { uid: 501 }),
+  });
+  const paths = (id: string) => ev.matches.filter((m) => m.ruleId === id).map((m) => m.path);
+
+  test("requires：旁边有 Cargo.toml 才算 Rust 编译产物，里面有 pyvenv.cfg 才算虚拟环境", () => {
+    expect(paths("rust-target")).toEqual(["/Users/me/Code/rs/target"]);
+    expect(paths("python-venvs")).toEqual(["/Users/me/Code/py/.venv"]);
+  });
+
+  test("网页缓存不碰危险规则覆盖的目录", () => {
+    expect(paths("web-caches")).toEqual(["/Users/me/Library/Application Support/Code/CachedData"]);
+    expect(paths("ai-tools")).toEqual(["/Users/me/Library/Application Support/Claude"]);
   });
 });
 

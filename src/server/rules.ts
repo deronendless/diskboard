@@ -26,6 +26,8 @@ export interface Rule {
   files?: { under: string[]; ext?: string[]; olderThanDays?: number; by?: "mtime" | "atime" };
   minSize?: number;
   olderThanDays?: number;
+  /** 这些路径（相对匹配到的目录，例如 ../Cargo.toml、pyvenv.cfg）都存在才算匹配 */
+  requires?: string[];
   cleanup: "trash" | "command" | "none";
   command?: string;
   hint?: string;
@@ -119,6 +121,7 @@ function normalizeRule(raw: any): Rule {
       : undefined,
     minSize: parseSize(raw.minSize),
     olderThanDays: raw.olderThanDays,
+    requires: raw.requires == null ? undefined : [raw.requires].flat().map(String),
     // danger 和 info 规则永远不提供清理动作
     cleanup: raw.risk === "danger" || raw.risk === "info" ? "none" : cleanup,
     command: raw.command,
@@ -340,6 +343,7 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
       if (kept >= MAX_MATCHES_PER_RULE) break;
       const st = stat(m.path);
       if (!st) continue; // 扫描之后已经不在了
+      if (rule.requires && !rule.requires.every((r) => stat(join(m.path, r)))) continue;
       if (!claim(m)) continue;
       m.owned = st.uid === uid;
       if (rule.cleanup === "command") m.command = expand(rule.command, m.path, m.name);

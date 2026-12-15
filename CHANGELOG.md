@@ -4,6 +4,12 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+### Added
+
+- 17 new cleanup rules: Rust `target` folders and Python virtual environments, caches of Yarn, CocoaPods, Conda, Go, Flutter/Dart and Cargo, web caches of apps like VS Code and Slack, sandboxed app caches, old JetBrains IDE data, SwiftUI preview simulators, Android system images, iPhone and iPad backups, and chat files of WeChat, QQ and WeCom.
+- OrbStack and Colima disks are recognized along with Docker Desktop.
+- Rules can require a file to exist next to the match with `requires`, such as `../Cargo.toml`.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

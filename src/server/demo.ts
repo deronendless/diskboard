@@ -46,8 +46,13 @@ function tree(v: 0 | 1): Spec {
             Claude: 1.6,
             "Docker-upgrade-backup-01": 3.9,
             "Google Chrome": 3.3,
+            MobileSync: { Backup: { "iPhone 12": 11.8 } },
           },
-          Containers: { "com.docker.docker": 0.3, "com.apple.mail": 2.6 },
+          Containers: {
+            "com.docker.docker": 0.3,
+            "com.apple.mail": 2.6,
+            "com.tencent.xinWeChat": { Data: { Documents: { xwechat_files: 9.7 }, Library: { Caches: 1.3 } } },
+          },
           "Group Containers": 6.2,
           Logs: { JetBrains: 1.1, DiagnosticReports: 0.4 },
           Mail: 3.2,
@@ -65,6 +70,8 @@ function tree(v: 0 | 1): Spec {
           "old-site": { node_modules: 0.7, src: 0.1 },
           api: { node_modules: 0.9, src: 0.2 },
           mobile: 6.1,
+          "rust-cli": { target: 4.7, src: 0.05 },
+          "ml-notes": { ".venv": 2.4, notebooks: 0.3 },
         },
         Documents: 18.4,
         Desktop: 2.1,
@@ -109,6 +116,7 @@ const FILES: FileSpec = {
   "/Users/demo/Movies": [["wedding-4k.mov", 14.2, 400], ["screen-recording.mov", 1.6, 12]],
   "/Users/demo/Library/Containers/com.docker.docker": [["Docker.raw", 0, 1]],
   "/Users/demo/.android/avd/Pixel_8_API_35.avd": [["userdata-qemu.img", 6.4, 20]],
+  "/Users/demo/Projects/rust-cli": [["Cargo.toml", 0, 75]],
   "/Users/demo/Documents": [["design-assets.zip", 3.1, 260], ["taxes-2024.pdf", 0.02, 200]],
   "/private/var/vm": [["sleepimage", 2.0, 1], ["swapfile0", 2.0, 1]],
 };
@@ -118,6 +126,9 @@ const AGES: AgeSpec = {
   "/Users/demo/Projects/api/node_modules": 45,
   "/Users/demo/Projects/web-app/node_modules": 3,
   "/Users/demo/Library/Developer/Xcode/Archives": 120,
+  "/Users/demo/Projects/rust-cli": 75,
+  "/Users/demo/Projects/ml-notes": 50,
+  "/Users/demo/Library/Application Support/MobileSync/Backup": 300,
 };
 
 /** 下载里的 Xcode 安装包只在旧快照里，新快照已经删了；Docker.raw 跟着 Docker 目录变 */
@@ -130,7 +141,7 @@ function filesFor(v: 0 | 1): FileSpec {
 }
 
 function writeSnapshot(store: Store, v: 0 | 1, at: number) {
-  const vol = { total: 494 * GB, used: v === 0 ? 401 * GB : 418 * GB };
+  const vol = { total: 494 * GB, used: v === 0 ? 431 * GB : 448 * GB };
   const id = store.createSnapshot({
     scanRoot: "/System/Volumes/Data",
     displayRoot: "/",
