@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.svg" width="128" alt="diskboard logo" /></p>
+
 # diskboard
 
 A local disk-usage dashboard for macOS. Scan your whole data volume, see where the space went, and safely clean what you don't need.

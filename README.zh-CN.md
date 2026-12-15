@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.svg" width="128" alt="diskboard logo" /></p>
+
 # diskboard
 
 macOS 本地磁盘看板：扫描整个数据卷，看清空间都去了哪里，再安全地清掉不需要的东西。

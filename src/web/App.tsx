@@ -11,6 +11,7 @@ import {
   type TreeNode,
 } from "./api";
 import { t } from "./i18n";
+import logo from "./favicon.svg";
 import { ScanBar } from "./components/ScanBar";
 import { DiskView } from "./components/DiskView";
 import { CleanView } from "./components/CleanView";
@@ -167,7 +168,7 @@ export function App() {
     <div className="app">
       <aside className="rail">
         <span className="logo">
-          <i className="mk" aria-hidden />
+          <img className="mk" src={logo} alt="" />
           {t.appName}
         </span>
         {state?.latest && (

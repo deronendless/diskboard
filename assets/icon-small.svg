@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- App 图标 32px 及以下用的简化版：去掉小闪光，线条加粗 -->
+  <defs>
+    <linearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="0.55" stop-color="#db2777"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#db2777"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/>
+  <rect x="172" y="500" width="680" height="320" rx="84" fill="#fff"/>
+  <rect x="252" y="616" width="400" height="88" rx="44" fill="#e7e4ee"/>
+  <rect x="252" y="616" width="290" height="88" rx="44" fill="url(#bar)"/>
+  <circle cx="752" cy="660" r="44" fill="#22c55e"/>
+  <path d="M742 200 Q756 316 838 330 Q756 344 742 460 Q728 344 646 330 Q728 316 742 200 Z" fill="#fff"/>
+</svg>
