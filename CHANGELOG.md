@@ -4,6 +4,8 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
 ### Added
 
 - If Time Machine keeps local snapshots, the "not counted" note on the Disk page shows the command to delete them.
@@ -44,7 +46,8 @@ First public release.
 - Compare any two scans to find the folders that grew.
 - Demo mode with made-up data: `bun run demo`.
 
-[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/deronendless/diskboard/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/deronendless/diskboard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/deronendless/diskboard/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/deronendless/diskboard/compare/v1.0.0...v1.0.1
