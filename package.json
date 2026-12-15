@@ -1,6 +1,6 @@
 {
   "name": "diskboard",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A local disk-usage dashboard for macOS: see where your space went and safely clean what you don't need.",
   "license": "MIT",
   "author": "deronendless",
