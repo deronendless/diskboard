@@ -18,6 +18,27 @@ A good rule / 好的规则：
 If you're unsure, open a "Rule suggestion" issue first.
 拿不准的话，先开一个「规则建议」Issue。
 
+## Custom rules / 自定义规则
+
+To change rules only on your own Mac, create `~/Library/Application Support/diskboard/rules.yaml`. A rule with the same `id` as a built-in one replaces it. Reload the page to apply.
+只想在自己电脑上改规则，就新建 `~/Library/Application Support/diskboard/rules.yaml`。`id` 和内置规则相同的会覆盖内置规则，改完刷新页面生效。
+
+```yaml
+rules:
+  # Add a rule / 新增规则
+  - id: my-build-output
+    name: 项目构建产物
+    category: dev
+    risk: safe
+    description: dist folders in my projects; rebuild to restore.
+    paths: [~/Workspace/*/dist]
+    minSize: 50MB
+    cleanup: trash
+  # Turn off a built-in rule / 关闭内置规则
+  - id: big-stale-files
+    disabled: true
+```
+
 ## Development / 开发
 
 ```bash
@@ -26,14 +47,27 @@ bun run dev        # hot reload / 热更新
 bun run demo       # made-up data, no scanning / 虚构数据，不扫描
 bun test
 bun run typecheck
+bun run build      # dist/diskboard, dist/Diskboard.app and a zip / 打包
 ```
+
+The stack is Bun (`Bun.serve`, `bun:sqlite`, HTML imports) and React 19, with no other build tooling.
+技术栈是 Bun（`Bun.serve`、`bun:sqlite`、HTML imports）加 React 19，不用其他构建工具。
+
+| Environment variable / 环境变量 | Purpose / 作用 | Default / 默认 |
+|---|---|---|
+| `DISKBOARD_DATA` | Data directory / 数据目录 | `~/Library/Application Support/diskboard` |
+| `DISKBOARD_PORT` | Port / 端口 | random free port / 随机空闲端口 |
+| `DISKBOARD_TOKEN` | Access token / 访问令牌 | random per launch / 每次启动随机生成 |
+| `DISKBOARD_NO_OPEN` | Don't open the browser / 不自动打开浏览器 | — |
+| `DISKBOARD_SCAN_ROOT` | Scan only this folder / 只扫描这个目录 | the whole data volume / 整个数据卷 |
+| `DISKBOARD_DEMO` | Demo mode with made-up data / 演示模式 | — |
 
 Before opening a PR / 提 PR 之前：
 
 - `bun test` and `bun run typecheck` pass / 测试和类型检查都通过
 - UI text goes in [`src/web/i18n.ts`](src/web/i18n.ts) / 界面文案放在 `src/web/i18n.ts`
 - If you changed the server entry or the frontend, run `bun run build` and launch the built app once / 改了服务端入口或前端，要 `bun run build` 并实际启动一次打包产物
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `feat: 新增 Rust target 目录规则` / 提交信息用 Conventional Commits 格式
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), in English, e.g. `feat: add rule for Rust target folders` / 提交信息用英文，Conventional Commits 格式
 
 ## Ground rules / 硬性约定
 
