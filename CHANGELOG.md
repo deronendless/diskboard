@@ -4,6 +4,8 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
 ### Added
 
 - 17 new cleanup rules: Rust `target` folders and Python virtual environments, caches of Yarn, CocoaPods, Conda, Go, Flutter/Dart and Cargo, web caches of apps like VS Code and Slack, sandboxed app caches, old JetBrains IDE data, SwiftUI preview simulators, Android system images, iPhone and iPad backups, and chat files of WeChat, QQ and WeCom.
@@ -38,7 +40,8 @@ First public release.
 - Compare any two scans to find the folders that grew.
 - Demo mode with made-up data: `bun run demo`.
 
-[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/deronendless/diskboard/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/deronendless/diskboard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/deronendless/diskboard/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/deronendless/diskboard/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/deronendless/diskboard/releases/tag/v1.0.0
