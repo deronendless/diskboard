@@ -4,6 +4,10 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+### Added
+
+- If Time Machine keeps local snapshots, the "not counted" note on the Disk page shows the command to delete them.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added

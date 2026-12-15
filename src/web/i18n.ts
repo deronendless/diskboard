@@ -56,6 +56,7 @@ export const zh = {
     deniedDirs: (n: number) => `${n.toLocaleString()} 个目录无权限读取`,
     localSnapshots: (n: number) => `${n} 个 APFS 本地快照`,
     noLocalSnapshots: "没有 APFS 本地快照",
+    snapshotsHint: "本地快照是 Time Machine 留在这台 Mac 上的备份，空间不够时系统会自动删掉。想马上腾出空间，可以在终端运行：",
     showDenied: (n: number) => `查看无权限目录（${n.toLocaleString()} 个）`,
     deniedFix:
       "这些目录的大小没有计入。在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里加入运行 diskboard 的终端，重启终端后重新扫描即可读取大部分目录。",
@@ -313,6 +314,7 @@ export const en: Strings = {
     deniedDirs: (n) => `${n.toLocaleString("en-US")} ${plural(n, "folder", "folders")} couldn't be read`,
     localSnapshots: (n) => `${n} APFS local ${plural(n, "snapshot", "snapshots")}`,
     noLocalSnapshots: "No APFS local snapshots",
+    snapshotsHint: "Local snapshots are Time Machine backups kept on this Mac, and macOS removes them when space runs low. To free the space now, run this in Terminal:",
     showDenied: (n) => `Show folders without permission (${n.toLocaleString("en-US")})`,
     deniedFix:
       "These folders aren't counted. Add the terminal that runs diskboard under System Settings → Privacy & Security → Full Disk Access, restart it and scan again to read most of them.",

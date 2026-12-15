@@ -148,7 +148,7 @@ function writeSnapshot(store: Store, v: 0 | 1, at: number) {
     volumeTotal: vol.total,
     volumeUsed: vol.used,
     volumeFree: vol.total - vol.used - 9 * GB,
-    localSnapshots: 0,
+    localSnapshots: 2,
   });
   const w = store.openWriter(id);
   const files = filesFor(v);

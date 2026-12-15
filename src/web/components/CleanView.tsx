@@ -13,6 +13,7 @@ import {
 import type { CleanIndex } from "../cleanable";
 import { bytes, date, dateTime } from "../format";
 import { ruleText, t } from "../i18n";
+import { CommandBlock } from "./CommandBlock";
 import { RiskBadge } from "./RiskBadge";
 import { CAT_SLOT, Icon, Squircle, hue } from "./Icon";
 
@@ -315,25 +316,6 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
 
 function sizeOf(path: string, s: Suggestions, marks: Mark[]) {
   return s.matches.find((m) => m.path === path)?.size ?? marks.find((m) => m.path === path)?.size;
-}
-
-function CommandBlock({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="command">
-      <code>{command}</code>
-      <button
-        className="ghost small"
-        onClick={async () => {
-          await navigator.clipboard.writeText(command);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        {copied ? t.clean.copied : t.clean.copy}
-      </button>
-    </div>
-  );
 }
 
 function RuleGroup({

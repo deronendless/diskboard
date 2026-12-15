@@ -4,6 +4,7 @@ import { bytes, percent } from "../format";
 import { t } from "../i18n";
 import { Bands } from "./Bands";
 import { Breadcrumb } from "./Breadcrumb";
+import { CommandBlock } from "./CommandBlock";
 import { DeniedList } from "./DeniedList";
 import { DirTable } from "./DirTable";
 import { FileList } from "./FileList";
@@ -162,6 +163,12 @@ function Uncounted({ snapshot: s }: { snapshot: SnapshotMeta }) {
           <li>{t.overview.systemProtected}</li>
         </ul>
         {s.denied > 0 && <DeniedList snapshotId={s.id} count={s.denied} />}
+        {s.localSnapshots > 0 && (
+          <>
+            <p className="note">{t.overview.snapshotsHint}</p>
+            <CommandBlock command="tmutil deletelocalsnapshots /" />
+          </>
+        )}
         <p className="note">{t.overview.cloneNote}</p>
       </div>
     </details>
