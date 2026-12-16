@@ -4,6 +4,14 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+### Added
+
+- Cleanup commands have a "Run in Terminal" button. It opens Terminal with the command shown and waits for you to press Return, so nothing runs until you confirm. Only commands diskboard generated itself can be run this way.
+
+### Fixed
+
+- Read-only folders, such as the `__MACOSX` folder left by unzipping, are no longer sent to the Trash only to fail with a long system error. diskboard checks write permission first, explains the problem, and gives a `chmod` command to make the folder writable. Other system errors are folded away.
+
 ## [1.3.0] - 2026-12-15
 
 ### Added

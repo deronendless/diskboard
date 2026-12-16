@@ -1317,8 +1317,42 @@ td.num.strong {
   border-radius: 10px;
   background: var(--soft);
 }
+.command {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
 .command code {
-  flex: 1;
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+}
+.command-note {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.command-note.error {
+  color: var(--crit);
+}
+.result-list li + li {
+  margin-top: 8px;
+}
+.result-list .command {
+  margin: 6px 0 4px;
+  background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
+}
+.raw-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.raw-error summary {
+  cursor: pointer;
+}
+.raw-error pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
 }
 .items td {
   padding: 6px 8px;

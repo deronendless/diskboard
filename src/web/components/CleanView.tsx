@@ -141,7 +141,18 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
                     {failed.map((r) => (
                       <li key={r.path}>
                         <code>{r.path}</code> {r.reason ? t.refusal[r.reason] : ""}
-                        {r.message ? t.punct.paren(r.message) : ""}
+                        {r.fix && (
+                          <>
+                            <p>{t.clean.readOnlyFix}</p>
+                            <CommandBlock command={r.fix} />
+                          </>
+                        )}
+                        {r.message && (
+                          <details className="raw-error">
+                            <summary>{t.clean.rawError}</summary>
+                            <pre>{r.message}</pre>
+                          </details>
+                        )}
                       </li>
                     ))}
                   </ul>

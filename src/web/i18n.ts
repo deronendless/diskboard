@@ -212,6 +212,10 @@ export const zh = {
     notOwnedTip: "不属于当前用户，请在 Finder 中手动移到废纸篓（需要管理员密码）",
     copy: "复制",
     copied: "已复制",
+    runInTerminal: "在终端中运行",
+    terminalOpened: "已打开终端，回车后运行",
+    readOnlyFix: "改成可写后再移到废纸篓：",
+    rawError: "系统报错",
     history: "已清理记录",
     noHistory: "还没有清理记录",
     selected: (n: number, s: string) => `已选 ${n} 项，共 ${s}`,
@@ -246,6 +250,7 @@ export const zh = {
     "scan-running": "已有扫描在进行",
     "scan-in-progress": "这次扫描还在进行",
     "bad-request": "请求无效",
+    terminal: "打不开终端",
   } satisfies Record<ErrorCode, string>,
   refusal: {
     relative: "必须是绝对路径",
@@ -255,6 +260,7 @@ export const zh = {
     danger: "属于标记为危险的规则，只展示不清理",
     missing: "路径不存在",
     "not-owned": "不属于当前用户，请在 Finder 中手动处理（需要管理员密码）",
+    "read-only": "文件夹或它的上级文件夹是只读的，没有权限移动",
     "trash-failed": "移到废纸篓失败",
   } satisfies Record<TrashRefusal, string>,
 };
@@ -470,6 +476,10 @@ export const en: Strings = {
     notOwnedTip: "Not owned by you. Move it to Trash in Finder (needs an admin password).",
     copy: "Copy",
     copied: "Copied",
+    runInTerminal: "Run in Terminal",
+    terminalOpened: "Opened in Terminal. Press Return there to run.",
+    readOnlyFix: "Make it writable, then move it to the Trash again:",
+    rawError: "System error",
     history: "Cleanup history",
     noHistory: "Nothing cleaned yet",
     selected: (n, s) => `${n} selected, ${s}`,
@@ -504,6 +514,7 @@ export const en: Strings = {
     "scan-running": "A scan is already running",
     "scan-in-progress": "This scan is still running",
     "bad-request": "Invalid request",
+    terminal: "Couldn't open Terminal",
   },
   refusal: {
     relative: "Must be an absolute path",
@@ -513,6 +524,7 @@ export const en: Strings = {
     danger: "Covered by a rule marked dangerous, shown only",
     missing: "Path doesn't exist",
     "not-owned": "Not owned by you. Handle it in Finder (needs an admin password).",
+    "read-only": "It or its parent folder is read-only, so it can't be moved",
     "trash-failed": "Couldn't move to Trash",
   },
 };

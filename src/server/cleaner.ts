@@ -2,10 +2,10 @@
  * 清理动作：只做「移到废纸篓」（/usr/bin/trash，保留「放回原处」），不做永久删除。
  * 每个路径执行前都要过 checkTrashTarget。
  */
-import { lstatSync } from "node:fs";
-import { normalize } from "node:path";
+import { accessSync, constants, lstatSync } from "node:fs";
+import { dirname, normalize } from "node:path";
 import type { TrashRefusal } from "./errors";
-import { expandHome, globToRegExp, type Rule } from "./rules";
+import { expandHome, globToRegExp, shellQuote, type Rule } from "./rules";
 
 export interface TrashContext {
   home: string;
@@ -36,8 +36,30 @@ export function protectedPaths(home: string): Set<string> {
   ]);
 }
 
+type Stat = (path: string) => { uid: number; isDirectory?: () => boolean };
+
+function isWritable(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 移动时要有写权限的位置：上级目录；移动的是目录时还有它自己（要改它的 ..）。
+ * 从 zip 解压出来的 __MACOSX 之类常是只读的，这里返回其中没有写权限的那些。
+ */
+export function readOnlyParts(path: string, isDir: boolean, writable = isWritable): string[] {
+  return [dirname(path), ...(isDir ? [path] : [])].filter((p) => !writable(p));
+}
+
+/** 只读导致不能移动时给的修复命令 */
+export const readOnlyFix = (parts: string[]) => `chmod u+w ${parts.map(shellQuote).join(" ")}`;
+
 /** 返回拒绝原因；可以移到废纸篓时返回 null */
-export function checkTrashTarget(path: string, ctx: TrashContext, stat = lstatSync): TrashRefusal | null {
+export function checkTrashTarget(path: string, ctx: TrashContext, stat: Stat = lstatSync, writable = isWritable): TrashRefusal | null {
   if (!path.startsWith("/")) return "relative";
   if (protectedPaths(ctx.home).has(path)) return "protected";
   if (normalize(path) !== path || path.endsWith("/")) return "unnormalized";
@@ -57,6 +79,7 @@ export function checkTrashTarget(path: string, ctx: TrashContext, stat = lstatSy
     return "missing";
   }
   if (st.uid !== ctx.uid) return "not-owned";
+  if (readOnlyParts(path, st.isDirectory?.() ?? true, writable).length) return "read-only";
   return null;
 }
 
@@ -67,6 +90,8 @@ export interface TrashResult {
   reason?: TrashRefusal;
   /** trash 命令自己的报错，原样保留 */
   message?: string;
+  /** 能修复时给出的命令（目前只有只读目录的 chmod） */
+  fix?: string;
 }
 
 export async function moveToTrash(path: string): Promise<TrashResult> {

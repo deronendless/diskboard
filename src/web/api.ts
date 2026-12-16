@@ -123,6 +123,8 @@ export const api = {
   setMark: (m: MarkInput) => request<{ ok: true }>("/api/marks", { method: "POST", body: JSON.stringify(m) }),
   trash: (items: TrashItem[]) =>
     request<{ results: TrashResult[]; totalFreed: number }>("/api/trash", { method: "POST", body: JSON.stringify({ items }) }),
+  runInTerminal: (command: string, lang: "zh" | "en") =>
+    request<{ ok: true }>("/api/run-in-terminal", { method: "POST", body: JSON.stringify({ command, lang }) }),
   reveal: (path: string) => request<{ ok: true }>("/api/reveal", { method: "POST", body: JSON.stringify({ path }) }),
   shutdown: () => request<{ ok: true }>("/api/shutdown", { method: "POST" }),
   pin: (id: number, pinned: boolean) =>

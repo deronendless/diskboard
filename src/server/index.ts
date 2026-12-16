@@ -5,11 +5,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import index from "../web/index.html";
 import pkg from "../../package.json";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstance } from "./instance";
 import { DEMO_HOME, demoReadText, seedDemo } from "./demo";
 import { diffChildren, hotspots } from "./diff";
-import { checkTrashTarget, moveToTrash, reveal, type TrashResult } from "./cleaner";
+import { checkTrashTarget, moveToTrash, readOnlyFix, readOnlyParts, reveal, type TrashResult } from "./cleaner";
+import { isSingleLine, openInTerminal } from "./terminal";
 import type { ErrorCode } from "./errors";
 import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
 import { ScanManager } from "./scan-manager";
@@ -66,6 +67,18 @@ function readerFor(idParam: string): SnapshotReader | Response {
   const id = idParam === "latest" ? store.latestDone()?.id : Number(idParam);
   const r = id ? store.reader(id) : null;
   return r ?? fail(404, "not-found");
+}
+
+// ---------- 「在终端中运行」允许的命令 ----------
+
+/** 清理时给过的修复命令（chmod），也允许在终端中运行 */
+const issuedFixes = new Set<string>();
+
+function runnableCommands(): Set<string> {
+  const set = new Set<string>(["tmutil deletelocalsnapshots /", ...issuedFixes]);
+  const r = readerFor("latest");
+  if (!(r instanceof Response)) for (const m of evaluationFor(r).matches) if (m.command) set.add(m.command);
+  return set;
 }
 
 // ---------- 规则求值（按快照和规则版本缓存） ----------
@@ -317,12 +330,29 @@ const server = Bun.serve({
         for (const it of items) {
           const reason = checkTrashTarget(String(it.path), ctx);
           const res: TrashResult = reason ? { path: it.path, ok: false, reason } : await moveToTrash(it.path);
+          if (reason === "read-only") {
+            res.fix = readOnlyFix(readOnlyParts(it.path, lstatSync(it.path).isDirectory()));
+            issuedFixes.add(res.fix);
+          }
           results.push(res);
           const size = Number(it.size ?? 0);
           store.recordAction({ action: "trash", path: it.path, size, ok: res.ok, message: [res.reason, res.message].filter(Boolean).join(": ") || null });
           if (res.ok) store.markCleaned(it.path, it.kind === "file" ? "file" : "dir", size, it.ruleId ?? store.getMark(it.path)?.ruleId ?? null);
         }
         return json({ results, totalFreed: store.totalFreed() });
+      }),
+    },
+
+    "/api/run-in-terminal": {
+      POST: api(async (req) => {
+        if (demo) return demoOff();
+        const b = (await req.json().catch(() => null)) as { command?: string; lang?: string } | null;
+        const command = String(b?.command ?? "");
+        // 只运行 diskboard 自己生成的命令，不接受任意字符串
+        if (!isSingleLine(command) || !runnableCommands().has(command)) return fail(400, "bad-request");
+        if (!(await openInTerminal(command, b?.lang === "en" ? "en" : "zh"))) return fail(500, "terminal");
+        store.recordAction({ action: "command", path: command, size: 0, ok: true, message: null });
+        return json({ ok: true });
       }),
     },
 

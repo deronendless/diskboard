@@ -178,6 +178,9 @@ export function expandHome(pattern: string, home: string): string {
   return pattern;
 }
 
+/** 单引号转义，生成可以直接粘贴到 shell 的路径 */
+export const shellQuote = (p: string) => `'${p.replaceAll("'", "'\\''")}'`;
+
 const hasGlob = (s: string) => /[*?]/.test(s);
 const escapeRe = (s: string) => s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 
@@ -352,12 +355,11 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
     ancestorsOf(m.path).forEach((a) => claimedAncestors.add(a));
     return true;
   };
-  const quote = (p: string) => `'${p.replaceAll("'", "'\\''")}'`;
   const expand = (cmd: string | undefined, path: string, name: string, repo?: string) =>
     cmd
-      ?.replaceAll("{path}", quote(path))
+      ?.replaceAll("{path}", shellQuote(path))
       .replaceAll("{name}", name)
-      .replaceAll("{repo}", repo ? quote(repo) : "{repo}");
+      .replaceAll("{repo}", repo ? shellQuote(repo) : "{repo}");
 
   for (const rule of rules) {
     if (rule.risk === "info") continue;

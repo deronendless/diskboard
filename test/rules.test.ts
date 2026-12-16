@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { evaluate, globToRegExp, parseRules, parseSize, type RuleSource } from "../src/server/rules";
-import { checkTrashTarget } from "../src/server/cleaner";
+import { checkTrashTarget, readOnlyFix, readOnlyParts } from "../src/server/cleaner";
 import defaultRulesText from "../src/server/default-rules.yaml" with { type: "text" };
 import type { DirRow, FileRow } from "../src/server/store";
 
@@ -325,7 +325,7 @@ describe("checkTrashTarget", () => {
   }) as any;
 
   test("允许移走普通的用户目录", () => {
-    expect(checkTrashTarget(`${HOME}/Library/Caches/com.foo`, tctx, mine)).toBeNull();
+    expect(checkTrashTarget(`${HOME}/Library/Caches/com.foo`, tctx, mine, () => true)).toBeNull();
   });
 
   test("拒绝受保护目录、相对路径和不规范路径", () => {
@@ -351,5 +351,17 @@ describe("checkTrashTarget", () => {
   test("拒绝不属于当前用户或不存在的路径", () => {
     expect(checkTrashTarget("/Library/Caches/x", tctx, roots)).toBe("not-owned");
     expect(checkTrashTarget(`${HOME}/gone`, tctx, missing)).toBe("missing");
+  });
+
+  test("自己或上级目录只读时拒绝，并给出 chmod 命令", () => {
+    const zip = `${HOME}/Projects/app/__MACOSX/app/node_modules`;
+    const parentRo = (p: string) => p !== `${HOME}/Projects/app/__MACOSX/app`;
+    const selfRo = (p: string) => p !== zip;
+    expect(checkTrashTarget(zip, tctx, mine, parentRo)).toBe("read-only");
+    expect(checkTrashTarget(zip, tctx, mine, selfRo)).toBe("read-only");
+    expect(readOnlyParts(zip, true, parentRo)).toEqual([`${HOME}/Projects/app/__MACOSX/app`]);
+    // 文件只看上级目录
+    expect(readOnlyParts(`${HOME}/a.log`, false, (p) => p === `${HOME}/a.log` ? false : true)).toEqual([]);
+    expect(readOnlyFix([`${HOME}/it's`, zip])).toBe(`chmod u+w '${HOME}/it'\\''s' '${zip}'`);
   });
 });
