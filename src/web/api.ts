@@ -9,6 +9,18 @@ import type { DiffRow } from "../server/diff";
 import type { ErrorCode } from "../server/errors";
 
 export type { DirRow, FileRow, SnapshotMeta, RunningScan, VolumeInfo, Mark, MarkStatus, ActionRecord };
+/** 在 diskboard 里运行清理命令的结果：前后量过的大小 */
+export interface RunResult {
+  ok: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
+  output: string;
+  /** 实际腾出的字节 */
+  freed: number;
+  items: Array<{ path: string; before: number; after: number; freed: number }>;
+  totalFreed: number;
+}
+
 export type { CategoryId, CategorySummary, Risk, Rule, RuleMatch, TrashResult, DiffRow };
 
 export interface DiffView {
@@ -123,8 +135,7 @@ export const api = {
   setMark: (m: MarkInput) => request<{ ok: true }>("/api/marks", { method: "POST", body: JSON.stringify(m) }),
   trash: (items: TrashItem[]) =>
     request<{ results: TrashResult[]; totalFreed: number }>("/api/trash", { method: "POST", body: JSON.stringify({ items }) }),
-  runInTerminal: (command: string, lang: "zh" | "en") =>
-    request<{ ok: true }>("/api/run-in-terminal", { method: "POST", body: JSON.stringify({ command, lang }) }),
+  run: (command: string) => request<RunResult>("/api/run", { method: "POST", body: JSON.stringify({ command }) }),
   reveal: (path: string) => request<{ ok: true }>("/api/reveal", { method: "POST", body: JSON.stringify({ path }) }),
   shutdown: () => request<{ ok: true }>("/api/shutdown", { method: "POST" }),
   pin: (id: number, pinned: boolean) =>

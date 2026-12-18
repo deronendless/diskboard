@@ -5,6 +5,7 @@ import {
   type Mark,
   type Risk,
   type Rule,
+  type RunResult,
   type SnapshotMeta,
   type Suggestions,
   type TrashItem,
@@ -13,7 +14,7 @@ import {
 import type { CleanIndex } from "../cleanable";
 import { bytes, date, dateTime } from "../format";
 import { ruleText, t } from "../i18n";
-import { CommandBlock } from "./CommandBlock";
+import { CommandBlock, RunSummary } from "./CommandBlock";
 import { RiskBadge } from "./RiskBadge";
 import { CAT_SLOT, Icon, Squircle, hue } from "./Icon";
 
@@ -42,6 +43,13 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [results, setResults] = useState<TrashResult[] | null>(null);
+  /** 刚运行过命令的规则 → 结果；清理完的项会从列表里消失，结果留在规则卡片上 */
+  const [ran, setRan] = useState<Map<string, { result: RunResult; order: number }>>(new Map());
+  const onRan = async (ruleId: string, result: RunResult, order: number) => {
+    // order：运行前的大小，用来排序，免得卡片清理完就跳到列表最后
+    setRan((m) => new Map(m).set(ruleId, { result, order: m.get(ruleId)?.order ?? order }));
+    await onChanged();
+  };
 
   const rules = useMemo(() => new Map(suggestions.rules.map((r) => [r.id, r])), [suggestions]);
   const marked = marks.filter((m) => m.status === "marked");
@@ -62,10 +70,12 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
       if (category && r.category !== category) continue;
       map.set(m.ruleId, [...(map.get(m.ruleId) ?? []), m]);
     }
+    // 刚运行过命令的规则，即使已经清理完也留在列表里显示结果
+    for (const id of ran.keys()) if (!map.has(id) && rules.has(id)) map.set(id, []);
     return [...map.entries()]
       .map(([id, items]) => ({ rule: rules.get(id)!, items, total: items.reduce((s, m) => s + m.size, 0) }))
-      .sort((a, b) => b.total - a.total);
-  }, [suggestions, rules, risk, category, showIgnored]);
+      .sort((a, b) => (ran.get(b.rule.id)?.order ?? b.total) - (ran.get(a.rule.id)?.order ?? a.total));
+  }, [suggestions, rules, risk, category, showIgnored, ran]);
 
   const toggle = (item: TrashItem, on: boolean) =>
     setSelected((s) => {
@@ -147,7 +157,8 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
                             <CommandBlock command={r.fix} />
                           </>
                         )}
-                        {r.message && (
+                        {r.reason === "in-use" && r.message && <strong> {r.message}</strong>}
+                        {r.message && r.reason !== "in-use" && (
                           <details className="raw-error">
                             <summary>{t.clean.rawError}</summary>
                             <pre>{r.message}</pre>
@@ -225,6 +236,8 @@ export function CleanView({ snapshot, suggestions, clean, marks, totalFreed, cat
                 total={g.total}
                 selected={selected}
                 focus={focus?.id === g.rule.id ? focus.n : 0}
+                ran={ran.get(g.rule.id)?.result ?? null}
+                onRan={(r) => onRan(g.rule.id, r, g.total)}
                 onToggle={toggle}
                 onMark={setMark}
                 onBrowse={onBrowse}
@@ -335,6 +348,8 @@ function RuleGroup({
   total,
   selected,
   focus,
+  ran,
+  onRan,
   onToggle,
   onMark,
   onBrowse,
@@ -345,6 +360,9 @@ function RuleGroup({
   selected: Map<string, TrashItem>;
   /** 大于 0 时展开并滚到这里；每次侧栏点击都会变 */
   focus: number;
+  /** 这条规则刚运行过的命令结果 */
+  ran: RunResult | null;
+  onRan: (r: RunResult) => Promise<void>;
   onToggle: (i: TrashItem, on: boolean) => void;
   onMark: (m: { path: string; kind: "dir" | "file"; size: number; ruleId?: string }, status: "marked" | "ignored" | null) => Promise<void>;
   onBrowse: (path: string) => void;
@@ -384,7 +402,7 @@ function RuleGroup({
             {t.categories[rule.category]}
             {t.punct.comma}
             {t.clean.items(items.length)}
-            {rule.cleanup === "command" ? `${t.punct.comma}${t.clean.byCommand}` : ""}
+            {rule.cleanup === "command" ? `${t.punct.comma}${rule.frees === "some" ? t.clean.byCommandSome : t.clean.byCommand}` : ""}
           </span>
         </button>
         <strong className="rule-total">{bytes(total)}</strong>
@@ -392,8 +410,9 @@ function RuleGroup({
       {open && (
         <div className="rule-body">
           {text.description && <p className="small">{text.description}</p>}
+          {ran && <RunSummary result={ran} />}
           {rule.cleanup === "command" && commands.length === 1 && (
-            <CommandBlock command={commands[0]!} />
+            <CommandBlock command={commands[0]!} partial={rule.frees === "some"} onResult={onRan} />
           )}
           {rule.cleanup === "none" && <p className="small muted">{t.clean.cleanupNone}</p>}
           {text.hint && <p className="small muted">{text.hint}</p>}
@@ -455,7 +474,7 @@ function RuleGroup({
                   <tr className={`cmd-row${m.mark === "ignored" ? " ignored" : ""}`}>
                     <td className="check" />
                     <td colSpan={4}>
-                      <CommandBlock command={m.command} />
+                      <CommandBlock command={m.command} partial={rule.frees === "some"} onResult={onRan} />
                     </td>
                   </tr>
                 )}

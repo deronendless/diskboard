@@ -5,11 +5,14 @@ export type Match = Suggestions["matches"][number];
 /** 能在 diskboard 里处理的规则：不是「别直接删」，且给了清理方式（移到废纸篓或官方命令） */
 export const isActionable = (r: Pick<Rule, "risk" | "cleanup">) => (r.risk === "safe" || r.risk === "caution") && r.cleanup !== "none";
 
+/** 算进「能腾出」的规则：能处理，而且一定能腾出整项；prune 这类只删一部分的不算，免得数字虚高 */
+export const countsAsFreeable = (r: Pick<Rule, "risk" | "cleanup" | "frees">) => isActionable(r) && r.frees !== "some";
+
 const under = (path: string, base: string) => path === base || path.startsWith(base === "/" ? "/" : base + "/");
 
 /** 可清理字节的索引：层带的浅蓝填充、侧栏清单和汇总数字都从这里取 */
 export interface CleanIndex {
-  /** 可处理的命中项，已去掉被别的命中项包含的那些，避免重复计算 */
+  /** 一定能腾出整项的命中项，已去掉被别的命中项包含的那些，避免重复计算 */
   matches: Match[];
   rules: Map<string, Rule>;
   safe: number;
@@ -53,7 +56,11 @@ export function measure(items: Array<{ path: string; size: number }>): Measure {
 export function buildCleanIndex(s: Suggestions): CleanIndex {
   const rules = new Map(s.rules.map((r) => [r.id, r]));
   const matches = outermost(
-    s.matches.filter((m) => m.mark !== "ignored" && isActionable(rules.get(m.ruleId) ?? { risk: "info", cleanup: "none" })),
+    s.matches.filter((m) => {
+      const rule = rules.get(m.ruleId) ?? { risk: "info" as const, cleanup: "none" as const };
+      // 命令规则里查不到命令的项（例如 nvm 的默认版本）点不了，不算
+      return m.mark !== "ignored" && countsAsFreeable(rule) && (rule.cleanup !== "command" || !!m.command);
+    }),
   );
   let safe = 0;
   let caution = 0;

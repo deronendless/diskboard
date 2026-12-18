@@ -3,7 +3,7 @@
  */
 
 /** /api 请求失败时返回 { error: ErrorCode } */
-export type ErrorCode = "host" | "token" | "demo" | "not-found" | "scan-running" | "scan-in-progress" | "bad-request" | "terminal";
+export type ErrorCode = "host" | "token" | "demo" | "not-found" | "scan-running" | "scan-in-progress" | "bad-request";
 
 /** 不能移到废纸篓的原因 */
-export type TrashRefusal = "relative" | "protected" | "unnormalized" | "own-data" | "danger" | "missing" | "not-owned" | "read-only" | "trash-failed";
+export type TrashRefusal = "relative" | "protected" | "unnormalized" | "own-data" | "danger" | "missing" | "not-owned" | "read-only" | "in-use" | "trash-failed";

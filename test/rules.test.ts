@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { evaluate, globToRegExp, parseRules, parseSize, plistString, type RuleSource } from "../src/server/rules";
 import { checkTrashTarget, readOnlyFix, readOnlyParts } from "../src/server/cleaner";
 import defaultRulesText from "../src/server/default-rules.yaml" with { type: "text" };
+import { isNvmDefault, pnpmMajor, systemLookup } from "../src/server/lookups";
 import type { DirRow, FileRow } from "../src/server/store";
 
 const HOME = "/Users/me";
@@ -191,6 +192,29 @@ describe("evaluate", () => {
     expect(ev.matches.find((m) => m.ruleId === "brew")!.command).toBe("brew cleanup");
   });
 
+  test("resolve：查到 ID 的项才有命令，{id} 和 {parent} 展开，显示名用查到的", () => {
+    const rules = parseRules(`
+rules:
+  - id: caches
+    name: 缓存
+    category: cache
+    risk: safe
+    paths: [~/Library/Caches/*]
+    cleanup: command
+    resolve: thing
+    frees: some
+    command: tool rm {id} --in {parent}
+`);
+    const lookup = (kind: string, path: string) => (kind === "thing" && path.endsWith("/Homebrew") ? { id: "hb", label: "Homebrew 缓存" } : null);
+    const res = evaluate(src, rules, { ...ctx, lookup });
+    const byName = Object.fromEntries(res.matches.map((m) => [m.name, m]));
+    expect(byName.Homebrew!.command).toBe("tool rm hb --in '/Users/me/Library/Caches'");
+    expect(byName.Homebrew!.label).toBe("Homebrew 缓存");
+    expect(byName["com.foo"]!.command).toBeUndefined();
+    expect(rules[0]!.frees).toBe("some");
+    expect(parseRules(rulesYaml).find((r) => r.id === "brew")!.frees).toBe("all");
+  });
+
   test("分类按最内层归属，未覆盖的计入其他", () => {
     const cat = Object.fromEntries(ev.categories.map((c) => [c.id, c]));
     // docs：~/Downloads 20MB（info 规则）
@@ -251,6 +275,7 @@ describe("内置规则", () => {
   const present = new Set(["/Users/me/Code/rs/Cargo.toml", "/Users/me/Code/py/.venv/pyvenv.cfg"]);
   const ev = evaluate(src, builtIn, {
     ...ctx,
+    lookup: (kind: string, path: string) => (kind === "pnpmStore" ? systemLookup(kind, path) : null),
     stat: (p: string) => {
       if (/Cargo\.toml$|pyvenv\.cfg$/.test(p) && !present.has(p)) return null;
       if (p.endsWith("/device.plist")) return { uid: 501, mtimeMs: NOW - (p.includes("OLD") ? old : 2) * DAY };
@@ -279,6 +304,17 @@ describe("内置规则", () => {
     expect(sims[0]!.label).toBe("iPhone SE & Co");
   });
 
+  test("内置命令都能直接运行：没有要手填的 <占位>，会提问的命令带上不提问的参数", () => {
+    for (const r of builtIn.filter((x) => x.cleanup === "command")) {
+      expect(r.command, r.id).toBeDefined();
+      expect(r.command!, r.id).not.toMatch(/<[^>]+>/);
+      if (r.resolve) expect(r.command!, r.id).toContain("{id}");
+      if (/docker system prune/.test(r.command!)) expect(r.command!).toContain("-f");
+      if (/conda clean/.test(r.command!)) expect(r.command!).toContain("-y");
+      if (/pub cache clean/.test(r.command!)) expect(r.command!).toContain("--force");
+    }
+  });
+
   test("plist 取字符串键", () => {
     expect(plistString("<key>name</key> <string>a&lt;b</string>", "name")).toBe("a<b");
     expect(plistString("<key>name</key><integer>1</integer>", "name")).toBeUndefined();
@@ -289,6 +325,14 @@ describe("内置规则", () => {
     expect(paths("pnpm-store")).toEqual(["/Users/me/Library/pnpm/store/v10", "/Users/me/Library/pnpm/store/v11"]);
     expect(paths("pnpm-store-old").sort()).toEqual(["/Users/me/.pnpm-store/v3", "/Users/me/Library/pnpm/store/v3"]);
     expect(builtIn.find((r) => r.id === "pnpm-store-old")!.cleanup).toBe("trash");
+    // 每个版本目录用对应版本的 pnpm 清，指定存储位置；只删一部分，不算进「能腾出」
+    expect(ev.matches.filter((m) => m.ruleId === "pnpm-store").map((m) => m.command)).toEqual([
+      "npx -y pnpm@10 store prune --store-dir '/Users/me/Library/pnpm/store'",
+      "npx -y pnpm@11 store prune --store-dir '/Users/me/Library/pnpm/store'",
+    ]);
+    expect(builtIn.find((r) => r.id === "pnpm-store")!.frees).toBe("some");
+    expect([isNvmDefault("v22.22.3", "22\n"), isNvmDefault("v22.22.3", "v22.22.3"), isNvmDefault("v20.1.0", "22"), isNvmDefault("v22.1.0", null)]).toEqual([true, true, false, false]);
+    expect([pnpmMajor("/a/v3"), pnpmMajor("/a/v10"), pnpmMajor("/a/v2"), pnpmMajor("/a/files")]).toEqual(["9", "10", null, null]);
     expect(builtIn.find((r) => r.id === "bun-cache")!.cleanup).toBe("trash");
   });
 });

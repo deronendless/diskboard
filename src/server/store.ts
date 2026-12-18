@@ -87,6 +87,11 @@ CREATE TABLE IF NOT EXISTS marks (
   cleaned_at INTEGER,
   freed INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS measures (
+  path TEXT PRIMARY KEY,
+  size INTEGER NOT NULL,
+  at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS actions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,
@@ -337,7 +342,22 @@ export class Store {
   }
 
   totalFreed(): number {
-    return (this.meta.query("SELECT COALESCE(SUM(freed), 0) AS n FROM marks WHERE status = 'cleaned'").get() as any).n;
+    const cleaned = (this.meta.query("SELECT COALESCE(SUM(freed), 0) AS n FROM marks WHERE status = 'cleaned'").get() as any).n;
+    // 命令只清掉一部分、或者不对应某个目录（Time Machine 快照）时，腾出的空间记在操作记录里
+    const partial = (this.meta.query("SELECT COALESCE(SUM(size), 0) AS n FROM actions WHERE action = 'command-freed' AND ok = 1").get() as any).n;
+    return cleaned + partial;
+  }
+
+  /** 清理后重新量过的大小：比快照新时，建议里用它代替快照里的大小 */
+  setMeasure(path: string, size: number) {
+    this.meta
+      .query("INSERT INTO measures (path, size, at) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET size = excluded.size, at = excluded.at")
+      .run(path, size, Date.now());
+  }
+
+  listMeasures(): Map<string, { size: number; at: number }> {
+    const rows = this.meta.query("SELECT path, size, at FROM measures").all() as any[];
+    return new Map(rows.map((r) => [r.path, { size: r.size, at: r.at }]));
   }
 
   recordAction(a: Omit<ActionRecord, "id" | "at">) {

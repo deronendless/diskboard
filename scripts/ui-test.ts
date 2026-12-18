@@ -72,7 +72,9 @@ try {
       if (p.type === "error") errors.push(p.args.map((a: any) => a.value ?? a.description).join(" "));
     });
     on("Log.entryAdded", (p) => {
-      if (p.entry.level === "error") errors.push(`${p.entry.text} ${p.entry.url ?? ""}`);
+      // 演示模式拒绝运行命令的 403 是预期的
+      if (p.entry.level === "error" && !(p.entry.text.includes("403") && String(p.entry.url).endsWith("/api/run")))
+        errors.push(`${p.entry.text} ${p.entry.url ?? ""}`);
     });
     await send("Runtime.enable");
     await send("Log.enable");
@@ -117,6 +119,16 @@ try {
         const all = await js<number>(send, `document.querySelectorAll(".rule-group").length`);
         await click(send, ".filters .chip:nth-child(2)");
         await waitFor(send, `(n => n > 0 && n < ${all})(document.querySelectorAll(".rule-group").length)`, "筛选后规则变少");
+      });
+
+      await check("清理页：命令要先确认才运行，演示模式下拒绝并说明", async () => {
+        await open(send, "#clean");
+        await waitFor(send, `document.querySelector(".rule-group.open .command button")`, "命令的运行按钮");
+        await click(send, ".rule-group.open .command button");
+        await waitFor(send, `document.querySelector(".command-confirm")`, "确认框");
+        await click(send, ".command-confirm button.primary");
+        await waitFor(send, `document.querySelector(".command-note.error")?.textContent.length > 0`, "演示模式的拒绝说明");
+        if (await js<boolean>(send, `!!document.querySelector(".command-confirm")`)) throw new Error("确认框没有关掉");
       });
 
       await check("历史页：两次扫描和对比", async () => {

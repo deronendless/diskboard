@@ -36,6 +36,10 @@ export interface Rule {
   worktrees?: boolean;
   cleanup: "trash" | "command" | "none";
   command?: string;
+  /** 命令能腾出多少：all 是整项都会删掉，some 是只删一部分（例如 prune 只删没人用的），要运行后才知道 */
+  frees?: "all" | "some";
+  /** 每一项的命令要用的 ID 和显示名从这里查，命令里用 {id}，例如模拟器运行时、pnpm 的版本 */
+  resolve?: string;
   hint?: string;
   /** 英文界面用的名称、说明和补充说明；没写的字段沿用上面的 */
   en?: { name?: string; description?: string; hint?: string };
@@ -90,6 +94,8 @@ export interface EvalContext {
   /** 读小文本文件（worktree 的 gitdir、locked），不存在时返回 null；默认读磁盘 */
   readText?: (path: string) => string | null;
   uid?: number;
+  /** 按 resolve 查每一项的 ID 和显示名；查不到返回 null，这一项就没有命令 */
+  lookup?: (kind: string, path: string) => { id: string; label?: string } | null;
 }
 
 const MAX_MATCHES_PER_RULE = 500;
@@ -153,6 +159,8 @@ function normalizeRule(raw: any): Rule {
     // danger 和 info 规则永远不提供清理动作
     cleanup: raw.risk === "danger" || raw.risk === "info" ? "none" : cleanup,
     command: raw.command,
+    frees: raw.frees === "some" ? "some" : raw.frees === "all" || cleanup !== "none" ? "all" : undefined,
+    resolve: raw.resolve == null ? undefined : String(raw.resolve),
     hint: raw.hint,
     en: raw.en
       ? {
@@ -378,10 +386,12 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
     ancestorsOf(m.path).forEach((a) => claimedAncestors.add(a));
     return true;
   };
-  const expand = (cmd: string | undefined, path: string, name: string, repo?: string) =>
+  const expand = (cmd: string | undefined, path: string, name: string, repo?: string, id?: string) =>
     cmd
       ?.replaceAll("{path}", shellQuote(path))
+      .replaceAll("{parent}", shellQuote(path.slice(0, path.lastIndexOf("/")) || "/"))
       .replaceAll("{name}", name)
+      .replaceAll("{id}", id ?? "{id}")
       .replaceAll("{repo}", repo ? shellQuote(repo) : "{repo}");
 
   for (const rule of rules) {
@@ -440,7 +450,9 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
       }
       if (!claim(m, rule.risk, rule.worktrees)) continue;
       m.owned = st.uid === uid;
-      if (rule.cleanup === "command") m.command = expand(rule.command, m.path, m.name, m.repo);
+      const found = rule.resolve ? ctx.lookup?.(rule.resolve, m.path) ?? null : null;
+      if (rule.cleanup === "command" && (!rule.resolve || found)) m.command = expand(rule.command, m.path, m.name, m.repo, found?.id);
+      if (found?.label) m.label = found.label;
       if (rule.label) {
         const label = plistString(readText(join(m.path, rule.label.file)), rule.label.key);
         if (label) m.label = label;

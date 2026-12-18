@@ -21,7 +21,7 @@ A local disk-usage dashboard for macOS. See where your space went and safely cle
 
 ## Safety
 
-- **Never deletes permanently.** Items go to the Trash, so you can put them back. For tools like Docker, it shows the official cleanup command, which you can copy or run in Terminal after a confirmation.
+- **Never deletes permanently.** Items go to the Trash, so you can put them back. For tools like Docker, it runs their official cleanup command after you confirm, then measures again and shows how much space it actually freed.
 - **Key folders are off-limits.** System folders, your home folder's standard folders and files you don't own can't be moved.
 - **Stays on your Mac.** It only listens on `127.0.0.1`, never goes online and collects no data.
 

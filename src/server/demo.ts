@@ -2,7 +2,10 @@
  * 演示模式（DISKBOARD_DEMO=1）：用虚构的「/Users/demo」磁盘生成两次快照，
  * 不扫描、不读真实文件，用于截图和试用界面。
  */
+import { systemLookup } from "./lookups";
 import type { Store } from "./store";
+
+const pnpmLookup = (path: string) => systemLookup("pnpmStore", path);
 
 export const DEMO_HOME = "/Users/demo";
 
@@ -165,6 +168,14 @@ const SIM_NAMES: Record<string, string> = {
   "E8D04F2B-6A19-4C7E-B3D5-7F2A9C1E0B58": "iPhone 16e",
 };
 const SIM_PLIST = /^\/Users\/demo\/Library\/Developer\/CoreSimulator\/Devices\/([^/]+)\/device\.plist$/;
+
+/** 演示用的 resolve 查询：模拟器运行时按目录名给一个假 ID，pnpm 按版本目录 */
+export const demoLookup = (kind: string, path: string): { id: string; label?: string } | null => {
+  if (kind === "pnpmStore") return pnpmLookup(path);
+  if (kind === "nvmVersion") return path.endsWith("/v22.11.0") ? null : { id: path.slice(path.lastIndexOf("/") + 1) };
+  const v = kind === "simRuntime" ? path.match(/SimRuntimeBundle-iOS-([\d.]+)$/)?.[1] : undefined;
+  return v ? { id: `DEMO-IOS-${v.replace(".", "-")}`, label: `iOS ${v}` } : null;
+};
 
 export const demoReadText = (path: string) => {
   const sim = SIM_NAMES[path.match(SIM_PLIST)?.[1] ?? ""];

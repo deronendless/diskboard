@@ -7,12 +7,13 @@ import index from "../web/index.html";
 import pkg from "../../package.json";
 import { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { clearInstance, findRunning, inAppBundle, logToFile, urlOf, writeInstance } from "./instance";
-import { DEMO_HOME, demoReadText, seedDemo } from "./demo";
+import { DEMO_HOME, demoLookup, demoReadText, seedDemo } from "./demo";
 import { diffChildren, hotspots } from "./diff";
-import { checkTrashTarget, moveToTrash, readOnlyFix, readOnlyParts, reveal, type TrashResult } from "./cleaner";
-import { isSingleLine, openInTerminal } from "./terminal";
+import { checkTrashTarget, moveToTrash, openBy, readOnlyFix, readOnlyParts, reveal, type TrashResult } from "./cleaner";
+import { systemLookup } from "./lookups";
+import { measurePaths, runCommand } from "./runner";
 import type { ErrorCode } from "./errors";
-import { defaultContext, evaluate, loadRules, type Evaluation } from "./rules";
+import { defaultContext, evaluate, loadRules, type Evaluation, type RuleMatch } from "./rules";
 import { ScanManager } from "./scan-manager";
 import { Store, type DirRow, type FileRow, type MarkStatus, type SnapshotReader } from "./store";
 import { defaultScanRoot, volumeInfo } from "./volume";
@@ -69,16 +70,21 @@ function readerFor(idParam: string): SnapshotReader | Response {
   return r ?? fail(404, "not-found");
 }
 
-// ---------- 「在终端中运行」允许的命令 ----------
+// ---------- 能在 diskboard 里运行的命令 ----------
 
-/** 清理时给过的修复命令（chmod），也允许在终端中运行 */
+/** 清理时给过的修复命令（chmod），也允许运行 */
 const issuedFixes = new Set<string>();
+/** 不对应某个目录的命令：用磁盘可用空间的变化算腾出多少 */
+const VOLUME_COMMANDS = ["tmutil deletelocalsnapshots /"];
 
-function runnableCommands(): Set<string> {
-  const set = new Set<string>(["tmutil deletelocalsnapshots /", ...issuedFixes]);
+/** 只运行 diskboard 自己生成的命令：命令 → 它要清理的那些建议项 */
+function runnableCommands(): Map<string, RuleMatch[]> {
+  const map = new Map<string, RuleMatch[]>();
+  for (const c of [...VOLUME_COMMANDS, ...issuedFixes]) map.set(c, []);
   const r = readerFor("latest");
-  if (!(r instanceof Response)) for (const m of evaluationFor(r).matches) if (m.command) set.add(m.command);
-  return set;
+  if (!(r instanceof Response))
+    for (const m of evaluationFor(r).matches) if (m.command) map.set(m.command, [...(map.get(m.command) ?? []), m]);
+  return map;
 }
 
 // ---------- 规则求值（按快照和规则版本缓存） ----------
@@ -93,7 +99,13 @@ function evaluationFor(r: SnapshotReader): Evaluation {
   let ev = evalCache.get(key);
   if (!ev) {
     const t0 = Date.now();
-    ev = evaluate(r, rules, demo ? { home: DEMO_HOME, now: Date.now(), uid, stat: () => ({ uid }), readText: demoReadText } : defaultContext());
+    ev = evaluate(
+      r,
+      rules,
+      demo
+        ? { home: DEMO_HOME, now: Date.now(), uid, stat: () => ({ uid }), readText: demoReadText, lookup: demoLookup }
+        : { ...defaultContext(), lookup: systemLookup },
+    );
     console.log(`规则求值：快照 ${r.meta.id}，${ev.matches.length} 条建议，用时 ${Date.now() - t0}ms`);
     evalCache.clear();
     evalCache.set(key, ev);
@@ -282,9 +294,17 @@ const server = Bun.serve({
         if (r instanceof Response) return r;
         const ev = evaluationFor(r);
         const marks = new Map(store.listMarks().map((m) => [m.path, m]));
-        // 已清理的不再列出；标记状态随建议一起返回
+        const measures = store.listMeasures();
+        const scannedAt = r.meta.finishedAt ?? r.meta.startedAt;
+        const minSize = new Map(ev.rules.map((x) => [x.id, x.minSize ?? 0]));
+        // 已清理的不再列出；清理后重新量过的用新大小，小到不值得清的也不再列出；标记状态随建议一起返回
         const matches = ev.matches
           .filter((m) => marks.get(m.path)?.status !== "cleaned")
+          .map((m) => {
+            const fresh = measures.get(m.path);
+            return fresh && fresh.at > scannedAt ? { ...m, size: fresh.size, measuredAt: fresh.at } : m;
+          })
+          .filter((m) => !("measuredAt" in m) || m.size >= Math.max(minSize.get(m.ruleId) ?? 0, 1e6))
           .map((m) => ({ ...m, mark: marks.get(m.path)?.status ?? null }));
         return json({
           rules: ev.rules.filter((x) => x.risk !== "info"),
@@ -328,8 +348,12 @@ const server = Bun.serve({
         const ctx = { home: homedir(), uid, dataDir, rules };
         const results: TrashResult[] = [];
         for (const it of items) {
-          const reason = checkTrashTarget(String(it.path), ctx);
-          const res: TrashResult = reason ? { path: it.path, ok: false, reason } : await moveToTrash(it.path);
+          let reason = checkTrashTarget(String(it.path), ctx);
+          const holders = !reason && it.kind === "file" ? openBy(it.path) : [];
+          if (holders.length) reason = "in-use";
+          const res: TrashResult = reason
+            ? { path: it.path, ok: false, reason, message: holders.length ? holders.join(", ") : undefined }
+            : await moveToTrash(it.path);
           if (reason === "read-only") {
             res.fix = readOnlyFix(readOnlyParts(it.path, lstatSync(it.path).isDirectory()));
             issuedFixes.add(res.fix);
@@ -343,16 +367,51 @@ const server = Bun.serve({
       }),
     },
 
-    "/api/run-in-terminal": {
+    "/api/run": {
       POST: api(async (req) => {
         if (demo) return demoOff();
-        const b = (await req.json().catch(() => null)) as { command?: string; lang?: string } | null;
+        const b = (await req.json().catch(() => null)) as { command?: string } | null;
         const command = String(b?.command ?? "");
         // 只运行 diskboard 自己生成的命令，不接受任意字符串
-        if (!isSingleLine(command) || !runnableCommands().has(command)) return fail(400, "bad-request");
-        if (!(await openInTerminal(command, b?.lang === "en" ? "en" : "zh"))) return fail(500, "terminal");
-        store.recordAction({ action: "command", path: command, size: 0, ok: true, message: null });
-        return json({ ok: true });
+        const targets = runnableCommands().get(command);
+        if (!targets || !command.trim() || /[\x00-\x1f\x7f]/.test(command)) return fail(400, "bad-request");
+        // 命令可能要跑好几分钟，这个请求不超时
+        server.timeout(req, 0);
+
+        const paths = targets.map((m) => m.path);
+        const volume = VOLUME_COMMANDS.includes(command);
+        const freeBefore = volumeInfo(defaultScanRoot().scanRoot).free;
+        const before = await measurePaths(paths);
+        const run = await runCommand(command);
+        const after = await measurePaths(paths);
+        const freeAfter = volumeInfo(defaultScanRoot().scanRoot).free;
+
+        const items = targets.map((m) => {
+          const was = before.get(m.path) ?? 0;
+          const now = after.get(m.path) ?? 0;
+          return { path: m.path, before: was, after: now, freed: Math.max(0, was - now) };
+        });
+        const freed = volume ? Math.max(0, freeAfter - freeBefore) : items.reduce((s, i) => s + i.freed, 0);
+        for (const [i, m] of targets.entries()) {
+          const it = items[i]!;
+          if (it.after === 0 || !existsSync(m.path)) store.markCleaned(m.path, m.kind, it.freed, m.ruleId);
+          else {
+            store.setMeasure(m.path, it.after);
+            // 只清掉一部分时也计入「已清理」的总数
+            if (it.freed > 0) store.recordAction({ action: "command-freed", path: m.path, size: it.freed, ok: true, message: null });
+          }
+        }
+        if (volume && freed > 0) store.recordAction({ action: "command-freed", path: command, size: freed, ok: true, message: null });
+        const ok = run.exitCode === 0;
+        store.recordAction({
+          action: "command",
+          path: command,
+          size: freed,
+          ok,
+          message: ok ? null : run.timedOut ? "timeout" : `exit ${run.exitCode}`,
+        });
+        console.log(`运行命令：${command}，退出码 ${run.exitCode}，腾出 ${(freed / 1e9).toFixed(2)} GB，用时 ${run.ms}ms`);
+        return json({ ok, exitCode: run.exitCode, timedOut: run.timedOut, output: run.output, freed, items, totalFreed: store.totalFreed() });
       }),
     },
 

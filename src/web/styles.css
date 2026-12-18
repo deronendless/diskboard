@@ -1333,6 +1333,49 @@ td.num.strong {
 .command-note.error {
   color: var(--crit);
 }
+.command-note.good,
+.command-note.warn {
+  font-weight: 600;
+}
+.command-note.good {
+  color: var(--good);
+}
+.command-note.warn {
+  color: var(--warn);
+}
+.command-note .raw-error {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.rule-body > .command-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.command-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: -4px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 12.5px;
+}
+.command-confirm p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.command-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+.primary.small {
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  box-shadow: none;
+}
 .result-list li + li {
   margin-top: 8px;
 }

@@ -23,10 +23,12 @@
 #   olderThanDays  子树内最后修改时间早于 N 天才列出 / only list it if nothing inside changed in N days
 #   ageFrom      olderThanDays 按这个文件（相对匹配目录）的修改时间算 / measure olderThanDays from this file's mtime (relative to the match)
 #   label        显示名，从匹配目录里的 XML plist 读一个键：{ file, key } / display name read from a key in an XML plist inside the match
+#   frees        命令能腾出多少：all（默认，整项删掉）或 some（只删一部分，要运行后才知道）/ how much the command frees: all (default) or some
+#   resolve      每一项命令要的 ID 从哪里查（simRuntime、pnpmStore），命令里用 {id} / where each item's {id} comes from
 #   requires     相对匹配目录的路径，都存在才算匹配，例如 ../Cargo.toml / paths relative to the match that must exist, e.g. ../Cargo.toml
 #   worktrees    true 表示匹配 git worktree（从主仓库登记的位置找），命令里 {repo} 是主仓库 / true matches git worktrees found through their main repo; {repo} in the command is the main repo
 #   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理 (trash / show a command / no cleanup)
-#   command      cleanup 为 command 时的命令，可用 {path}、{name} 占位 / the command for cleanup: command; {path} and {name} are filled in
+#   command      cleanup 为 command 时的命令，可用 {path}、{parent}、{name}、{id}、{repo} 占位；diskboard 会在登录 shell 里运行它，不能等待输入 / the command for cleanup: command, with {path}, {parent}, {name}, {id} and {repo} filled in; diskboard runs it in a login shell with no input
 #   hint         补充说明 / extra note
 #   en           英文界面用的 name、description、hint / name, description and hint for the English UI
 
@@ -85,12 +87,13 @@ rules:
       - ~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data
       - ~/.colima
     cleanup: command
-    command: docker system df && docker system prune -a
-    hint: prune -a 会删除所有未使用的镜像、停止的容器和构建缓存；数据卷需要另加 --volumes。
+    command: docker system prune -a -f
+    frees: some
+    hint: 删除所有没在用的镜像、已停止的容器和构建缓存，数据卷不动。Docker 要先启动；虚拟磁盘文件不一定马上变小。
     en:
       name: Docker disk image
       description: The virtual disk of Docker Desktop, OrbStack or Colima, with your images, containers and volumes. Deleting the file loses all container data.
-      hint: prune -a removes all unused images, stopped containers and build cache. Add --volumes to remove volumes too.
+      hint: Removes all unused images, stopped containers and build cache; volumes are kept. Docker must be running, and the disk image may not shrink right away.
 
   # ---------- 模拟器与 SDK ----------
   - id: sim-runtimes
@@ -103,9 +106,12 @@ rules:
       - /Library/Developer/CoreSimulator/Cryptex/Images/bundle/*
     minSize: 100MB
     cleanup: command
-    command: xcrun simctl runtime list && xcrun simctl runtime delete <runtime-id>
+    resolve: simRuntime
+    command: xcrun simctl runtime delete {id}
+    hint: 没有对应命令的项，在 Xcode 的设置 → Components 里删除。
     en:
       name: iOS simulator runtimes
+      hint: For items without a command, delete them in Xcode → Settings → Components.
       description: Simulator system images downloaded by Xcode, 5–20 GB each. Remove the OS versions you no longer test on; Xcode can download them again.
 
   - id: sim-devices
@@ -292,8 +298,7 @@ rules:
     paths:
       - ~/Library/Caches/Homebrew
     minSize: 10MB
-    cleanup: command
-    command: brew cleanup --prune=all
+    cleanup: trash
     en:
       name: Homebrew cache
       description: Packages downloaded by Homebrew.
@@ -306,8 +311,7 @@ rules:
     paths:
       - ~/.npm/_cacache
     minSize: 10MB
-    cleanup: command
-    command: npm cache clean --force
+    cleanup: trash
     en:
       name: npm cache
       description: npm's download cache. Packages are downloaded again when you install.
@@ -316,7 +320,7 @@ rules:
     name: 旧版 pnpm 存储
     category: cache
     risk: caution
-    description: pnpm 7–9 用的存储（v3），pnpm 10 起不再使用。30 天没改动才列出。
+    description: pnpm 7–9 用的存储（v3），30 天没改动才列出。在 package.json 里锁定 pnpm 7–9 的项目还在用它。
     paths:
       - ~/Library/pnpm/store/v3
       - ~/.pnpm-store/v3
@@ -324,29 +328,31 @@ rules:
     minSize: 10MB
     olderThanDays: 30
     cleanup: trash
-    hint: 如果还有项目锁定旧版 pnpm（package.json 里的 packageManager），下次安装依赖时会重新下载。
+    hint: 删掉后不会弄坏项目，但锁定 pnpm 7–9 的项目下次 pnpm install 要重新下载全部依赖。只想删没人用的包，用下面「pnpm 存储」的清理。
     en:
       name: Old pnpm store
-      description: The store (v3) used by pnpm 7–9, which pnpm 10 and later no longer use. Listed after 30 days without changes.
-      hint: Projects still pinned to an older pnpm (packageManager in package.json) will download their packages again on the next install.
+      description: The store (v3) used by pnpm 7–9, listed after 30 days without changes. Projects pinned to pnpm 7–9 in package.json still use it.
+      hint: Projects won't break, but those pinned to pnpm 7–9 will download all their packages again on the next pnpm install. To remove only unused packages, use the pnpm store cleanup instead.
 
   - id: pnpm-store
     name: pnpm 存储
     category: cache
     risk: safe
-    description: pnpm 的全局内容寻址存储（每个 pnpm 大版本一个目录，例如 v10、v11）。prune 只删除没有任何项目引用的包，项目都还在用时可能一点也删不掉。
+    description: pnpm 的全局内容寻址存储，每个 pnpm 大版本一个目录（v3 是 pnpm 7–9，v10、v11 是同名版本）。用对应版本的 pnpm 运行 prune，只删除没有任何项目引用的包。
     paths:
       - ~/Library/pnpm/store/*
       - ~/.pnpm-store/*
       - ~/.local/share/pnpm/store/*
     minSize: 10MB
     cleanup: command
-    command: pnpm store prune
-    hint: prune 只清理当前 pnpm 版本对应的目录；其他版本的目录要用对应版本的 pnpm 运行。
+    resolve: pnpmStore
+    command: npx -y pnpm@{id} store prune --store-dir {parent}
+    frees: some
+    hint: 项目都还在用这些包时，prune 可能一点也删不掉。
     en:
       name: pnpm store
-      description: pnpm's global content-addressable store (one folder per major pnpm version, such as v10 and v11). prune only removes packages no project uses, so it may free nothing while your projects still use them.
-      hint: prune only cleans the folder of the pnpm version you run; other version folders need that pnpm version.
+      description: pnpm's global content-addressable store, one folder per major pnpm version (v3 is pnpm 7–9; v10 and v11 match their versions). prune runs with the matching pnpm and only removes packages no project uses.
+      hint: If your projects still use these packages, prune may free nothing.
 
   - id: bun-cache
     name: Bun 缓存
@@ -370,8 +376,7 @@ rules:
       - ~/Library/Caches/Yarn
       - ~/.yarn/berry/cache
     minSize: 10MB
-    cleanup: command
-    command: yarn cache clean
+    cleanup: trash
     en:
       name: Yarn cache
       description: Packages downloaded by Yarn. They're downloaded again when you install.
@@ -384,8 +389,7 @@ rules:
     paths:
       - ~/Library/Caches/CocoaPods
     minSize: 10MB
-    cleanup: command
-    command: pod cache clean --all
+    cleanup: trash
     en:
       name: CocoaPods cache
       description: Pods downloaded by CocoaPods. They're downloaded again on pod install.
@@ -404,7 +408,8 @@ rules:
       - ~/opt/anaconda3/pkgs
     minSize: 100MB
     cleanup: command
-    command: conda clean --all
+    command: conda clean --all -y
+    frees: some
     en:
       name: Conda package cache
       description: Packages downloaded and unpacked by Conda. Packages already installed in your environments aren't affected.
@@ -432,7 +437,7 @@ rules:
       - ~/.pub-cache
     minSize: 100MB
     cleanup: command
-    command: dart pub cache clean
+    command: dart pub cache clean --force
     en:
       name: Flutter / Dart package cache
       description: Flutter and Dart packages downloaded by pub. They're downloaded again on pub get.
@@ -639,10 +644,13 @@ rules:
       - ~/.nvm/versions/node/*
     minSize: 10MB
     cleanup: command
-    command: nvm uninstall {name}
+    resolve: nvmVersion
+    command: nvm uninstall {id}
+    hint: 默认版本（nvm alias default）nvm 不让卸载，所以没有命令。
     en:
       name: Node versions in nvm
       description: Node.js versions installed by nvm. Uninstall the old ones you no longer use.
+      hint: nvm won't uninstall the default version (nvm alias default), so it has no command.
 
   # ---------- AI 模型 ----------
   - id: ollama-models
@@ -653,11 +661,12 @@ rules:
     paths:
       - ~/.ollama/models
     minSize: 100MB
-    cleanup: command
-    command: ollama list && ollama rm <model>
+    cleanup: none
+    hint: 用 ollama list 查看模型，再用 ollama rm <模型名> 删除不用的。
     en:
       name: Ollama models
       description: Local model files. They take a long time to download again.
+      hint: Run ollama list to see your models, then ollama rm <name> for the ones you don't need.
 
   # ---------- 日志 ----------
   - id: user-logs

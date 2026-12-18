@@ -83,6 +83,22 @@ export function checkTrashTarget(path: string, ctx: TrashContext, stat: Stat = l
   return null;
 }
 
+/**
+ * 正在被程序写入的文件：移到废纸篓后程序还拿着它，空间要等程序关掉文件才释放，等于没清。
+ * 返回打开它的进程（「名字 (pid)」），没有就返回空数组。只查文件，目录查起来太慢。
+ */
+export function openBy(path: string): string[] {
+  const r = Bun.spawnSync(["/usr/sbin/lsof", "-F", "pc", "--", path], { stdout: "pipe", stderr: "ignore" });
+  const out = r.stdout.toString();
+  const procs: string[] = [];
+  let pid = "";
+  for (const line of out.split("\n")) {
+    if (line.startsWith("p")) pid = line.slice(1);
+    else if (line.startsWith("c") && pid) procs.push(`${line.slice(1)} (${pid})`);
+  }
+  return [...new Set(procs)];
+}
+
 export interface TrashResult {
   path: string;
   ok: boolean;
