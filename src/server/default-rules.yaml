@@ -21,6 +21,8 @@
 #                match files instead: under (folders), ext (extensions), minSize, olderThanDays, by (mtime/atime)
 #   minSize      小于此大小的不列出，例如 10MB、1GB / skip anything smaller, e.g. 10MB, 1GB
 #   olderThanDays  子树内最后修改时间早于 N 天才列出 / only list it if nothing inside changed in N days
+#   ageFrom      olderThanDays 按这个文件（相对匹配目录）的修改时间算 / measure olderThanDays from this file's mtime (relative to the match)
+#   label        显示名，从匹配目录里的 XML plist 读一个键：{ file, key } / display name read from a key in an XML plist inside the match
 #   requires     相对匹配目录的路径，都存在才算匹配，例如 ../Cargo.toml / paths relative to the match that must exist, e.g. ../Cargo.toml
 #   worktrees    true 表示匹配 git worktree（从主仓库登记的位置找），命令里 {repo} 是主仓库 / true matches git worktrees found through their main repo; {repo} in the command is the main repo
 #   cleanup      trash 移到废纸篓 / command 显示命令 / none 不清理 (trash / show a command / no cleanup)
@@ -107,18 +109,24 @@ rules:
       description: Simulator system images downloaded by Xcode, 5–20 GB each. Remove the OS versions you no longer test on; Xcode can download them again.
 
   - id: sim-devices
-    name: 模拟器设备
+    name: 闲置的模拟器设备
     category: sdk
-    risk: safe
-    description: 模拟器设备的数据。失效设备（对应的运行时已删除）可以安全清理。
+    risk: caution
+    description: 30 天没用过的模拟器设备，每个设备里有装过的 App 和数据。删除后可以在 Xcode 里重新创建；运行时已删除的失效设备也会列在这里。
     paths:
-      - ~/Library/Developer/CoreSimulator/Devices
-    minSize: 100MB
+      - ~/Library/Developer/CoreSimulator/Devices/*
+    minSize: 200MB
+    olderThanDays: 30
+    # 系统会定期动设备里的 data/tmp，用只在启动时更新的 device.plist 判断多久没用
+    ageFrom: device.plist
+    label:
+      file: device.plist
+      key: name
     cleanup: command
-    command: xcrun simctl delete unavailable
+    command: xcrun simctl delete {name}
     en:
-      name: Simulator devices
-      description: Data of simulator devices. Unavailable devices (whose runtime was removed) are safe to clean.
+      name: Idle simulator devices
+      description: Simulator devices unused for 30 days, each holding its installed apps and data. Xcode can create them again. Unavailable devices (whose runtime was removed) show up here too.
 
   - id: sim-caches
     name: 模拟器缓存
@@ -304,34 +312,54 @@ rules:
       name: npm cache
       description: npm's download cache. Packages are downloaded again when you install.
 
+  - id: pnpm-store-old
+    name: 旧版 pnpm 存储
+    category: cache
+    risk: caution
+    description: pnpm 7–9 用的存储（v3），pnpm 10 起不再使用。30 天没改动才列出。
+    paths:
+      - ~/Library/pnpm/store/v3
+      - ~/.pnpm-store/v3
+      - ~/.local/share/pnpm/store/v3
+    minSize: 10MB
+    olderThanDays: 30
+    cleanup: trash
+    hint: 如果还有项目锁定旧版 pnpm（package.json 里的 packageManager），下次安装依赖时会重新下载。
+    en:
+      name: Old pnpm store
+      description: The store (v3) used by pnpm 7–9, which pnpm 10 and later no longer use. Listed after 30 days without changes.
+      hint: Projects still pinned to an older pnpm (packageManager in package.json) will download their packages again on the next install.
+
   - id: pnpm-store
     name: pnpm 存储
     category: cache
     risk: safe
-    description: pnpm 的全局内容寻址存储。prune 只删除没有任何项目引用的包。
+    description: pnpm 的全局内容寻址存储（每个 pnpm 大版本一个目录，例如 v10、v11）。prune 只删除没有任何项目引用的包，项目都还在用时可能一点也删不掉。
     paths:
-      - ~/.pnpm-store
-      - ~/Library/pnpm/store
+      - ~/Library/pnpm/store/*
+      - ~/.pnpm-store/*
+      - ~/.local/share/pnpm/store/*
     minSize: 10MB
     cleanup: command
     command: pnpm store prune
+    hint: prune 只清理当前 pnpm 版本对应的目录；其他版本的目录要用对应版本的 pnpm 运行。
     en:
       name: pnpm store
-      description: pnpm's global content-addressable store. prune only removes packages no project uses.
+      description: pnpm's global content-addressable store (one folder per major pnpm version, such as v10 and v11). prune only removes packages no project uses, so it may free nothing while your projects still use them.
+      hint: prune only cleans the folder of the pnpm version you run; other version folders need that pnpm version.
 
   - id: bun-cache
     name: Bun 缓存
     category: cache
     risk: safe
-    description: Bun 的安装缓存。
+    description: Bun 的安装缓存，删除后安装依赖时会重新下载。
     paths:
       - ~/.bun/install/cache
     minSize: 10MB
-    cleanup: command
-    command: bun pm cache rm
+    cleanup: trash
     en:
       name: Bun cache
-      description: Bun's install cache.
+      description: Bun's install cache. Packages are downloaded again on the next install.
 
   - id: yarn-cache
     name: Yarn 缓存

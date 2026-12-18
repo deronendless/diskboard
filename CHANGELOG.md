@@ -4,6 +4,18 @@ Notable changes to diskboard. Each release on GitHub uses the matching section b
 
 ## [Unreleased]
 
+### Added
+
+- An "Old pnpm store" suggestion for the v3 store left by pnpm 7–9, which pnpm 10 and later no longer use. It can be moved to the Trash.
+
+### Changed
+
+- Simulator devices are listed one by one with their device name, and only when unused for 30 days, judged by `device.plist` rather than files the system touches in the background. Each has its own `xcrun simctl delete` command. Before, the whole Devices folder was offered with `xcrun simctl delete unavailable`, which often freed nothing.
+- The pnpm store suggestion covers every store version folder (v10, v11, …) and explains that `pnpm store prune` only frees packages no project uses.
+- The Bun cache is moved to the Trash instead of running `bun pm cache rm`, which fails outside a project folder.
+- After "Run in Terminal", diskboard reminds you to press Return in Terminal and to scan again. Terminal shows whether the command succeeded.
+- Per-item commands sit on their own row, so they no longer squeeze the path.
+
 ## [1.3.1] - 2026-12-15
 
 ### Added

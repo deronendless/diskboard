@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { evaluate, globToRegExp, parseRules, parseSize, type RuleSource } from "../src/server/rules";
+import { evaluate, globToRegExp, parseRules, parseSize, plistString, type RuleSource } from "../src/server/rules";
 import { checkTrashTarget, readOnlyFix, readOnlyParts } from "../src/server/cleaner";
 import defaultRulesText from "../src/server/default-rules.yaml" with { type: "text" };
 import type { DirRow, FileRow } from "../src/server/store";
@@ -231,7 +231,19 @@ describe("内置规则", () => {
             Claude: [200 * MB, 0, { Cache: [200 * MB, 0] }],
             Code: [300 * MB, 0, { CachedData: [300 * MB, 0] }],
           }],
+          Developer: [1500 * MB, 0, {
+            CoreSimulator: [1500 * MB, 0, {
+              // 系统会动设备里的 data/tmp，整个目录的修改时间都很新；看 device.plist 才知道多久没用
+              Devices: [1500 * MB, 0, {
+                "AAAA-OLD": [900 * MB, 2],
+                "BBBB-NEW": [500 * MB, 2],
+                "CCCC-EMPTY": [100 * MB, old],
+              }],
+            }],
+          }],
+          pnpm: [900 * MB, 0, { store: [900 * MB, 0, { v10: [500 * MB, 0], v11: [100 * MB, 0], v3: [300 * MB, old] }] }],
         }],
+        ".pnpm-store": [200 * MB, old, { v3: [200 * MB, old] }],
       }],
     }],
   });
@@ -239,7 +251,13 @@ describe("内置规则", () => {
   const present = new Set(["/Users/me/Code/rs/Cargo.toml", "/Users/me/Code/py/.venv/pyvenv.cfg"]);
   const ev = evaluate(src, builtIn, {
     ...ctx,
-    stat: (p: string) => (/Cargo\.toml$|pyvenv\.cfg$/.test(p) && !present.has(p) ? null : { uid: 501 }),
+    stat: (p: string) => {
+      if (/Cargo\.toml$|pyvenv\.cfg$/.test(p) && !present.has(p)) return null;
+      if (p.endsWith("/device.plist")) return { uid: 501, mtimeMs: NOW - (p.includes("OLD") ? old : 2) * DAY };
+      return { uid: 501 };
+    },
+    readText: (p: string) =>
+      p.endsWith("AAAA-OLD/device.plist") ? "<dict>\n\t<key>UDID</key>\n\t<string>AAAA-OLD</string>\n\t<key>name</key>\n\t<string>iPhone SE &amp; Co</string>\n</dict>" : null,
   });
   const paths = (id: string) => ev.matches.filter((m) => m.ruleId === id).map((m) => m.path);
 
@@ -251,6 +269,27 @@ describe("内置规则", () => {
   test("网页缓存不碰危险规则覆盖的目录", () => {
     expect(paths("web-caches")).toEqual(["/Users/me/Library/Application Support/Code/CachedData"]);
     expect(paths("ai-tools")).toEqual(["/Users/me/Library/Application Support/Claude"]);
+  });
+
+  test("模拟器按设备列出：按 device.plist 判断 30 天没用，200MB 以上，命令带上 UDID", () => {
+    const sims = ev.matches.filter((m) => m.ruleId === "sim-devices");
+    expect(sims.map((m) => m.name)).toEqual(["AAAA-OLD"]);
+    expect(sims[0]!.command).toBe("xcrun simctl delete AAAA-OLD");
+    expect(sims[0]!.mtime).toBe(NOW - old * DAY);
+    expect(sims[0]!.label).toBe("iPhone SE & Co");
+  });
+
+  test("plist 取字符串键", () => {
+    expect(plistString("<key>name</key> <string>a&lt;b</string>", "name")).toBe("a<b");
+    expect(plistString("<key>name</key><integer>1</integer>", "name")).toBeUndefined();
+    expect(plistString(null, "name")).toBeUndefined();
+  });
+
+  test("pnpm 新版存储用 prune，旧版 v3 存储单独列出、可移到废纸篓", () => {
+    expect(paths("pnpm-store")).toEqual(["/Users/me/Library/pnpm/store/v10", "/Users/me/Library/pnpm/store/v11"]);
+    expect(paths("pnpm-store-old").sort()).toEqual(["/Users/me/.pnpm-store/v3", "/Users/me/Library/pnpm/store/v3"]);
+    expect(builtIn.find((r) => r.id === "pnpm-store-old")!.cleanup).toBe("trash");
+    expect(builtIn.find((r) => r.id === "bun-cache")!.cleanup).toBe("trash");
   });
 });
 

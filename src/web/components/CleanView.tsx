@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type CategoryId,
@@ -400,7 +400,8 @@ function RuleGroup({
           <table className="items">
             <tbody>
               {items.map((m) => (
-                <tr key={m.path} className={m.mark === "ignored" ? "ignored" : undefined}>
+                <Fragment key={m.path}>
+                <tr className={m.mark === "ignored" ? "ignored" : undefined}>
                   <td className="check">
                     {trashable(m) ? (
                       <input
@@ -417,10 +418,18 @@ function RuleGroup({
                   </td>
                   <td className="path-cell">
                     <button className="link path" title={m.path} onClick={() => onBrowse(m.kind === "dir" ? m.path : parentOf(m.path))}>
-                      <span className="path-dir">{parentOf(m.path)}/</span>
-                      <strong>{m.name}</strong>
+                      {m.label ? (
+                        <>
+                          <strong>{m.label}</strong>
+                          <span className="path-dir"> · {m.name}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="path-dir">{parentOf(m.path)}/</span>
+                          <strong>{m.name}</strong>
+                        </>
+                      )}
                     </button>
-                    {rule.cleanup === "command" && commands.length > 1 && m.command && <CommandBlock command={m.command} />}
                   </td>
                   <td className="num muted">{date(m.mtime)}</td>
                   <td className="num strong">{bytes(m.size)}</td>
@@ -442,6 +451,15 @@ function RuleGroup({
                     </button>
                   </td>
                 </tr>
+                {rule.cleanup === "command" && commands.length > 1 && m.command && (
+                  <tr className={`cmd-row${m.mark === "ignored" ? " ignored" : ""}`}>
+                    <td className="check" />
+                    <td colSpan={4}>
+                      <CommandBlock command={m.command} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

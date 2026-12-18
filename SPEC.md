@@ -57,17 +57,17 @@ macOS 本地磁盘看板：看清整个磁盘的目录和文件占用，标记�
 
 ## 规则和清理（M2）
 
-- 规则写在 YAML 里：内置一套默认规则，用户可以增改。每条规则包含：路径匹配、分类、风险等级（安全 / 谨慎 / 危险）、说明（这是什么、删了会怎样）、可选的官方清理命令；可以用 `requires` 要求匹配目录旁边有某个文件（如 Rust 的 `target` 旁要有 `Cargo.toml`），避免把同名目录误判；`worktrees: true` 的规则从主仓库 `.git/worktrees/*/gitdir` 读出 worktree 的位置（跳过加锁的），命令里 `{repo}` 是主仓库；worktree 可以列在危险规则的目录里（Codex、Cursor 把 worktree 放在 `~/.codex`、`~/.cursor`），因为清理走 `git worktree remove`，有未提交改动时 git 会拒绝
+- 规则写在 YAML 里：内置一套默认规则，用户可以增改。每条规则包含：路径匹配、分类、风险等级（安全 / 谨慎 / 危险）、说明（这是什么、删了会怎样）、可选的官方清理命令；可以用 `requires` 要求匹配目录旁边有某个文件（如 Rust 的 `target` 旁要有 `Cargo.toml`），避免把同名目录误判；`olderThanDays` 默认按目录里最新的修改时间算，`ageFrom` 可以改按某个文件的修改时间算（模拟器用只在启动时更新的 `device.plist`）；`label` 从匹配目录里的 XML plist 读一个键作为显示名（模拟器的设备名）；`worktrees: true` 的规则从主仓库 `.git/worktrees/*/gitdir` 读出 worktree 的位置（跳过加锁的），命令里 `{repo}` 是主仓库；worktree 可以列在危险规则的目录里（Codex、Cursor 把 worktree 放在 `~/.codex`、`~/.cursor`），因为清理走 `git worktree remove`，有未提交改动时 git 会拒绝
 - 首批默认规则：
 
 | 分类 | 路径或目标 | 风险 | 清理方式 |
 |---|---|---|---|
 | 应用残留 | `~/Library/Application Support/*-upgrade-backup-*` | 谨慎 | 移到废纸篓 |
 | 容器 / 虚拟机 | Docker 虚拟磁盘 | 谨慎 | 只显示 `docker system prune -a` 等命令 |
-| 模拟器与 SDK | 不用的 iOS 运行时、失效的模拟器设备 | 安全 | `xcrun simctl runtime delete` / `xcrun simctl delete unavailable` |
+| 模拟器与 SDK | 不用的 iOS 运行时、30 天没用的模拟器设备（逐个列出，显示设备名） | 谨慎 | `xcrun simctl runtime delete` / `xcrun simctl delete <UDID>` |
 | Xcode | DerivedData、Archives、iOS DeviceSupport | DerivedData 安全，Archives 谨慎 | 移到废纸篓 |
 | 应用缓存 | `~/Library/Caches/*` | 安全 | 移到废纸篓 |
-| 包管理器缓存 | `.npm` `.pnpm-store` `.bun` `.gradle` `.m2` `.cache`、Homebrew | 安全 | 优先用官方命令 |
+| 包管理器缓存 | `.npm` `.pnpm-store` `.bun` `.gradle` `.m2` `.cache`、Homebrew；pnpm 7–9 留下的 v3 旧存储单独列出 | 安全（旧 pnpm 存储谨慎） | 优先用官方命令；Bun 缓存和旧 pnpm 存储移到废纸篓 |
 | 项目依赖 | 30 天没修改的 `node_modules` | 安全 | 移到废纸篓 |
 | 版本管理器 | `.nvm` 旧版本、`.android` 旧 SDK 和镜像 | 谨慎 | 显示命令 |
 | AI 模型 | `.ollama` 模型 | 谨慎 | `ollama rm` |

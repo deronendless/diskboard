@@ -1372,8 +1372,12 @@ td.num.strong {
   width: 60%;
   max-width: 0;
 }
-.items .path-cell .command {
-  margin: 6px 0 0;
+.items tr.cmd-row td {
+  border-top: 0;
+  padding-top: 0;
+}
+.items tr.cmd-row .command {
+  margin: 0;
 }
 .items tr.ignored td {
   opacity: 0.5;

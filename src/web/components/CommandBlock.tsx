@@ -14,8 +14,8 @@ export function CommandBlock({ command }: { command: string }) {
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setNote({ text: t.errors[code as keyof typeof t.errors] ?? String(e), error: true });
+      setTimeout(() => setNote(null), 4000);
     }
-    setTimeout(() => setNote(null), 4000);
   };
 
   return (

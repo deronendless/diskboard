@@ -9,9 +9,19 @@ import { shellQuote } from "./rules";
 
 export type Lang = "zh" | "en";
 
-const PROMPT: Record<Lang, { title: string; ask: string }> = {
-  zh: { title: "diskboard 要运行这条命令：", ask: "按回车运行，关掉窗口取消 " },
-  en: { title: "diskboard will run this command:", ask: "Press Return to run, or close this window to cancel " },
+const PROMPT: Record<Lang, { title: string; ask: string; done: string; failed: string }> = {
+  zh: {
+    title: "diskboard 要运行这条命令：",
+    ask: "按回车运行，关掉窗口取消 ",
+    done: "完成。回到 diskboard 重新扫描，大小才会更新。",
+    failed: "命令失败，退出码：",
+  },
+  en: {
+    title: "diskboard will run this command:",
+    ask: "Press Return to run, or close this window to cancel ",
+    done: "Done. Scan again in diskboard to see the new sizes.",
+    failed: "The command failed with exit code ",
+  },
 };
 
 /** 一行、不含控制字符的命令才能放进脚本 */
@@ -29,6 +39,9 @@ export function terminalScript(command: string, lang: Lang): string {
     "print",
     `read -r ${shellQuote(`?${p.ask}`)} || exit 1`,
     command,
+    "code=$?",
+    "print",
+    `if (( code == 0 )); then print -r -- ${shellQuote(p.done)}; else print -r -- ${shellQuote(p.failed)}"$code"; fi`,
     "",
   ].join("\n");
 }

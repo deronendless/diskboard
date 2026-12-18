@@ -25,7 +25,15 @@ function tree(v: 0 | 1): Spec {
       demo: {
         Library: {
           Developer: {
-            CoreSimulator: { Devices: pick(18.6, 22.3), Caches: 4.2 },
+            CoreSimulator: {
+              Devices: {
+                "4F1C2A9E-7B3D-4E8A-9C61-2D5B8F0A3E17": pick(7.4, 9.1),
+                "9A2E6C41-0D7F-4B3A-8E52-C6F1A7D9B204": 5.2,
+                "C37B5D90-2E4A-4F18-A6C3-81E9F02D4B6A": 4.1,
+                "E8D04F2B-6A19-4C7E-B3D5-7F2A9C1E0B58": pick(1.9, 3.9),
+              },
+              Caches: 4.2,
+            },
             Xcode: {
               DerivedData: pick(9.8, 21.4),
               "iOS DeviceSupport": { "17.5 (21F79)": 6.1, "18.2 (22C152)": 7.4 },
@@ -64,6 +72,7 @@ function tree(v: 0 | 1): Spec {
         ".nvm": { versions: { node: { "v16.20.2": 0.25, "v18.20.4": 0.28, "v22.11.0": 0.31 } } },
         ".android": { avd: { "Pixel_8_API_35.avd": 14.2 } },
         ".bun": { install: { cache: 3.4 } },
+        ".pnpm-store": { v3: 1.2 },
         ".claude": 0.8,
         ".codex": {
           sessions: 0.4,
@@ -138,6 +147,9 @@ const AGES: AgeSpec = {
   "/Users/demo/.codex/worktrees": 24,
   "/Users/demo/Projects/ml-notes": 50,
   "/Users/demo/Library/Application Support/MobileSync/Backup": 300,
+  "/Users/demo/Library/Developer/CoreSimulator/Devices/9A2E6C41-0D7F-4B3A-8E52-C6F1A7D9B204": 45,
+  "/Users/demo/Library/Developer/CoreSimulator/Devices/C37B5D90-2E4A-4F18-A6C3-81E9F02D4B6A": 72,
+  "/Users/demo/.pnpm-store": 400,
 };
 
 /** 演示用的 worktree 登记：主仓库 .git/worktrees/<名字>/gitdir 的内容 */
@@ -145,7 +157,20 @@ const GITDIRS: Record<string, string> = {
   "/Users/demo/Projects/web-app/.git/worktrees/fix-login/gitdir": "/Users/demo/.codex/worktrees/web-app-fix-login/.git\n",
   "/Users/demo/Projects/web-app/.git/worktrees/add-search/gitdir": "/Users/demo/.codex/worktrees/web-app-add-search/.git\n",
 };
-export const demoReadText = (path: string) => GITDIRS[path] ?? null;
+/** 演示用的模拟器设备名：Devices/<UDID>/device.plist */
+const SIM_NAMES: Record<string, string> = {
+  "4F1C2A9E-7B3D-4E8A-9C61-2D5B8F0A3E17": "iPhone 17 Pro",
+  "9A2E6C41-0D7F-4B3A-8E52-C6F1A7D9B204": "iPhone 15",
+  "C37B5D90-2E4A-4F18-A6C3-81E9F02D4B6A": "iPad Air 11-inch (M2)",
+  "E8D04F2B-6A19-4C7E-B3D5-7F2A9C1E0B58": "iPhone 16e",
+};
+const SIM_PLIST = /^\/Users\/demo\/Library\/Developer\/CoreSimulator\/Devices\/([^/]+)\/device\.plist$/;
+
+export const demoReadText = (path: string) => {
+  const sim = SIM_NAMES[path.match(SIM_PLIST)?.[1] ?? ""];
+  if (sim) return `<plist version="1.0"><dict><key>name</key><string>${sim}</string></dict></plist>`;
+  return GITDIRS[path] ?? null;
+};
 
 /** 下载里的 Xcode 安装包只在旧快照里，新快照已经删了；Docker.raw 跟着 Docker 目录变 */
 function filesFor(v: 0 | 1): FileSpec {

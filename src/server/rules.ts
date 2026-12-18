@@ -26,6 +26,10 @@ export interface Rule {
   files?: { under: string[]; ext?: string[]; olderThanDays?: number; by?: "mtime" | "atime" };
   minSize?: number;
   olderThanDays?: number;
+  /** olderThanDays 按这个文件（相对匹配到的目录，例如 device.plist）的修改时间算，而不是整个目录里最新的修改时间 */
+  ageFrom?: string;
+  /** 显示名：从匹配目录里的 XML plist 读一个字符串键，例如模拟器的 device.plist 里的 name */
+  label?: { file: string; key: string };
   /** 这些路径（相对匹配到的目录，例如 ../Cargo.toml、pyvenv.cfg）都存在才算匹配 */
   requires?: string[];
   /** 匹配 git worktree：从主仓库 .git/worktrees/ 里登记的位置找，命令里可以用 {repo} 表示主仓库 */
@@ -49,6 +53,8 @@ export interface RuleMatch {
   owned: boolean;
   /** 展开占位符后的命令 */
   command?: string;
+  /** 比目录名更好认的名字，例如模拟器的设备名 */
+  label?: string;
 }
 
 export interface CategorySummary {
@@ -80,7 +86,7 @@ export interface EvalContext {
   home: string;
   now: number;
   /** 默认用 lstat 检查文件是否还在、是否归当前用户 */
-  stat?: (path: string) => { uid: number } | null;
+  stat?: (path: string) => { uid: number; mtimeMs?: number } | null;
   /** 读小文本文件（worktree 的 gitdir、locked），不存在时返回 null；默认读磁盘 */
   readText?: (path: string) => string | null;
   uid?: number;
@@ -98,6 +104,21 @@ export function parseSize(v: unknown): number | undefined {
   if (!m) throw new Error(`can't parse size: ${v}`);
   const units: Record<string, number> = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
   return Number(m[1]) * units[(m[2] ?? "B").toUpperCase()]!;
+}
+
+/** 从 XML plist 里取 <key>key</key> 后面紧跟的 <string> */
+export function plistString(xml: string | null, key: string): string | undefined {
+  if (!xml) return undefined;
+  const k = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = xml.match(new RegExp(`<key>${k}</key>\\s*<string>([^<]*)</string>`));
+  if (!m) return undefined;
+  return m[1]!
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&")
+    .trim() || undefined;
 }
 
 function normalizeRule(raw: any): Rule {
@@ -125,6 +146,8 @@ function normalizeRule(raw: any): Rule {
       : undefined,
     minSize: parseSize(raw.minSize),
     olderThanDays: raw.olderThanDays,
+    ageFrom: raw.ageFrom == null ? undefined : String(raw.ageFrom),
+    label: raw.label?.file && raw.label?.key ? { file: String(raw.label.file), key: String(raw.label.key) } : undefined,
     requires: raw.requires == null ? undefined : [raw.requires].flat().map(String),
     worktrees: raw.worktrees === true ? true : undefined,
     // danger 和 info 规则永远不提供清理动作
@@ -391,7 +414,8 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
         found.push({ ruleId: rule.id, path, name: d.name, kind: "dir", size: d.size, mtime: d.mtime, files: d.files, owned: false, repo });
       }
     } else {
-      const cutoff = rule.olderThanDays != null ? ctx.now - rule.olderThanDays * DAY : Infinity;
+      // ageFrom 的时间要等下面 stat 时才知道，这里先不按时间过滤
+      const cutoff = rule.olderThanDays != null && !rule.ageFrom ? ctx.now - rule.olderThanDays * DAY : Infinity;
       for (const pattern of rule.paths ?? []) {
         for (const d of resolveDirs(pattern)) {
           if (d.size < minSize || d.mtime > cutoff) continue;
@@ -409,9 +433,18 @@ export function evaluate(src: RuleSource, rules: Rule[], ctx: EvalContext): Eval
       const st = stat(m.path);
       if (!st) continue; // 扫描之后已经不在了
       if (rule.requires && !rule.requires.every((r) => stat(join(m.path, r)))) continue;
+      if (rule.ageFrom && rule.olderThanDays != null) {
+        const t = stat(join(m.path, rule.ageFrom))?.mtimeMs ?? m.mtime;
+        if (t > ctx.now - rule.olderThanDays * DAY) continue;
+        m.mtime = t;
+      }
       if (!claim(m, rule.risk, rule.worktrees)) continue;
       m.owned = st.uid === uid;
       if (rule.cleanup === "command") m.command = expand(rule.command, m.path, m.name, m.repo);
+      if (rule.label) {
+        const label = plistString(readText(join(m.path, rule.label.file)), rule.label.key);
+        if (label) m.label = label;
+      }
       delete m.repo;
       matches.push(m);
       kept++;

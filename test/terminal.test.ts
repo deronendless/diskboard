@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isSingleLine, terminalScript } from "../src/server/terminal";
@@ -31,8 +31,16 @@ describe("在终端中运行", () => {
     expect(await Bun.file(script).exists()).toBe(false);
 
     writeFileSync(script, terminalScript(command, "zh"));
-    const second = Bun.spawn(["/bin/zsh", script], { stdin: new Blob(["\n"]), stdout: "ignore", env });
+    const second = Bun.spawn(["/bin/zsh", script], { stdin: new Blob(["\n"]), stdout: "pipe", env });
+    const done = await new Response(second.stdout).text();
     await second.exited;
     expect(await Bun.file(out).text()).toBe("it's ok\n");
+    expect(done).toContain("重新扫描");
+
+    // 命令失败时显示退出码
+    writeFileSync(script, terminalScript("(exit 3)", "en"));
+    const third = Bun.spawn(["/bin/zsh", script], { stdin: new Blob(["\n"]), stdout: "pipe", env });
+    expect(await new Response(third.stdout).text()).toContain("exit code 3");
+    rmSync(dir, { recursive: true, force: true });
   });
 });
